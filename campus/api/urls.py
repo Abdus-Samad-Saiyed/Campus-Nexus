@@ -1,4 +1,4 @@
-from accounts.views import vapid_public_key_view, webpush_subscribe_view, webpush_unsubscribe_view
+from accounts.views import vapid_public_key_view, webpush_subscribe_view, webpush_test_view, webpush_unsubscribe_view
 """URL configuration for Campus Nexus REST API (v1)."""
 
 from django.urls import include, path
@@ -50,6 +50,7 @@ urlpatterns = [
     path("notifications/push/vapid-key/", vapid_public_key_view, name="api_webpush_vapid_key"),
     path("notifications/push/subscribe/", webpush_subscribe_view, name="api_webpush_subscribe"),
     path("notifications/push/unsubscribe/", webpush_unsubscribe_view, name="api_webpush_unsubscribe"),
+    path("notifications/push/test/", webpush_test_view, name="api_webpush_test"),
 
     # ACCOMMODATE API
     path("accommodate/", include("accommodate.api.urls")),

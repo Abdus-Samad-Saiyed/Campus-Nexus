@@ -1530,7 +1530,61 @@ def admin_delete_announcement(request: HttpRequest, announcement_id: int) -> Htt
     return redirect('admin_announcements')
 
 
-def dispatch_proctorial_escalation_email(report: Any) -> None:
+def _send_email_with_fallback(
+    subject: str,
+    text_body: str,
+    html_body: str,
+    to_list: list[str],
+    cc_list: list[str] | None = None,
+    bcc_list: list[str] | None = None,
+    context_ref: str = "",
+) -> bool:
+    """Send multipart email with fallback sender address and persistent failure logging."""
+    from django.core.mail import EmailMultiAlternatives
+
+    primary_from = getattr(settings, 'DEFAULT_FROM_EMAIL', '') or getattr(settings, 'EMAIL_HOST_USER', '') or 'security@campus-nexus.online'
+    host_user_from = getattr(settings, 'EMAIL_HOST_USER', '')
+
+    candidates = [primary_from]
+    if host_user_from and host_user_from not in candidates:
+        candidates.append(host_user_from)
+
+    last_exc = None
+    for from_addr in candidates:
+        try:
+            email_msg = EmailMultiAlternatives(
+                subject=subject,
+                body=text_body,
+                from_email=from_addr,
+                to=to_list,
+                cc=cc_list if cc_list else None,
+                bcc=bcc_list if bcc_list else None,
+            )
+            email_msg.attach_alternative(html_body, 'text/html')
+            email_msg.send(fail_silently=False)
+            return True
+        except Exception as exc:
+            last_exc = exc
+
+    logging.getLogger('django.request').exception(
+        "Email delivery failed [%s] to=%s: %s",
+        context_ref,
+        ",".join(to_list),
+        last_exc,
+    )
+    try:
+        log_audit_event(
+            event_type='EMAIL_DELIVERY_FAILED',
+            actor_enrollment='SYSTEM',
+            target_id=context_ref[:64],
+            description=f"SMTP delivery failed for {context_ref}: {str(last_exc)[:180]}",
+        )
+    except Exception:
+        pass
+    return False
+
+
+def dispatch_proctorial_escalation_email(report: Any) -> bool:
     """Send formal incident dossier to configured Proctorial Board routing."""
     to_val = PlatformRuntimeState.objects.filter(key='proctorial_routing_to').values_list('value_text', flat=True).first() or 'asaiyed_2024bcse065@nitsri.ac.in'
     cc_val = PlatformRuntimeState.objects.filter(key='proctorial_routing_cc').values_list('value_text', flat=True).first() or ''
@@ -1545,46 +1599,43 @@ def dispatch_proctorial_escalation_email(report: Any) -> None:
         to_list = ['asaiyed_2024bcse065@nitsri.ac.in']
 
     try:
-        from django.core.mail import EmailMultiAlternatives
         from django.template.loader import render_to_string
         subject = f"[Proctorial Escalation] Formal Incident Dossier Ref: {report.reference_id}"
         text_body = render_to_string('emails/proctorial_incident_notification.txt', {'report': report})
         html_body = render_to_string('emails/proctorial_incident_notification.html', {'report': report})
-
-        email_msg = EmailMultiAlternatives(
+        return _send_email_with_fallback(
             subject=subject,
-            body=text_body,
-            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'security@campus-nexus.online'),
-            to=to_list,
-            cc=cc_list if cc_list else None,
-            bcc=bcc_list if bcc_list else None,
+            text_body=text_body,
+            html_body=html_body,
+            to_list=to_list,
+            cc_list=cc_list,
+            bcc_list=bcc_list,
+            context_ref=str(getattr(report, 'reference_id', 'PROCTORIAL')),
         )
-        email_msg.attach_alternative(html_body, 'text/html')
-        email_msg.send(fail_silently=True)
     except Exception as e:
-        logger.warning("Failed to dispatch proctorial escalation email: %s", e)
+        logging.getLogger('django.request').exception("Failed to render/dispatch proctorial escalation email: %s", e)
+        return False
 
 
-def dispatch_incident_reporter_email(report: Any) -> None:
+def dispatch_incident_reporter_email(report: Any) -> bool:
     """Send formal adjudication outcome email to the incident reporter."""
     if report.reporter and report.reporter.email:
         try:
-            from django.core.mail import EmailMultiAlternatives
             from django.template.loader import render_to_string
             subject = f"[Campus Nexus] Update on Incident Report Ref: {report.reference_id}"
             text_body = render_to_string('emails/incident_status_update_reporter.txt', {'report': report})
             html_body = render_to_string('emails/incident_status_update_reporter.html', {'report': report})
-
-            email_msg = EmailMultiAlternatives(
+            return _send_email_with_fallback(
                 subject=subject,
-                body=text_body,
-                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'security@campus-nexus.online'),
-                to=[report.reporter.email],
+                text_body=text_body,
+                html_body=html_body,
+                to_list=[report.reporter.email],
+                context_ref=f"{getattr(report, 'reference_id', 'REPORTER')}-UPDATE",
             )
-            email_msg.attach_alternative(html_body, 'text/html')
-            email_msg.send(fail_silently=True)
         except Exception as e:
-            logger.warning("Failed to dispatch incident update email to reporter: %s", e)
+            logging.getLogger('django.request').exception("Failed to render/dispatch incident update email to reporter: %s", e)
+            return False
+    return False
 
 
 @login_required

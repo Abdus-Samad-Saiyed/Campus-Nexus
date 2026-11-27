@@ -178,7 +178,7 @@
                         <div class="mb-3">
                             <label for="{{ form.enrollment_number.id_for_label }}" class="form-label">Enrollment Number</label>
                             {% if user.is_authenticated and not is_guest_demo %}
-                                <input type="text" class="form-control" value="{{ user.enrollment_number }}" readonly disabled style="opacity: 0.85; background: rgba(0,0,0,0.4);">
+                                <input type="text" class="form-control bg-dark text-light" value="{{ user.enrollment_number }}" readonly disabled style="opacity: 0.85;">
                                 <input type="hidden" name="enrollment_number" value="{{ user.enrollment_number }}">
                                 <div class="form-text text-info small"><i class="bi bi-info-circle me-1"></i> This request will be added to your existing account.</div>
                             {% else %}

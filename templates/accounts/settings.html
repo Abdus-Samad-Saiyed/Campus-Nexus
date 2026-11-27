@@ -720,7 +720,8 @@ a.settings-card-clickable:hover .settings-card {
                     <ol class="text-secondary small mb-0 ps-3">
                         <li class="mb-1">Click the padlock or site settings icon on the left edge of your browser's address bar.</li>
                         <li class="mb-1">Locate <strong>Notifications</strong> and change the setting to <strong>Allow</strong>.</li>
-                        <li>Refresh the page and click <strong>Enable</strong> above.</li>
+                        <li class="mb-1">Refresh the page and click <strong>Enable</strong> above (then tap <strong>Test</strong> to verify live background Web Push).</li>
+                        <li><strong>macOS Tip:</strong> In Safari, choose <em>File &rarr; Add to Dock</em> so notifications still arrive even when Safari is closed; in Chrome/Edge on macOS, ensure browser notifications &amp; background activity are allowed in <em>System Settings &rarr; Notifications</em>.</li>
                     </ol>
                 </div>
             </div>
@@ -935,44 +936,39 @@ async function registerWebAuthnPasskey() {
         });
 
         let credential;
+        const _buildCreateOpts = (selection) => ({
+            publicKey: {
+                challenge: challengeBytes,
+                rp: rpConfig,
+                user: { id: userIdBytes, name: chalData.user_name, displayName: chalData.display_name },
+                pubKeyCredParams: [
+                    { type: 'public-key', alg: -7 },
+                    { type: 'public-key', alg: -257 },
+                    { type: 'public-key', alg: -8 },
+                ],
+                authenticatorSelection: selection,
+                excludeCredentials: excludeList,
+                attestation: 'none',
+                timeout: 60000,
+            }
+        });
         try {
-            credential = await navigator.credentials.create({
-                publicKey: {
-                    challenge: challengeBytes,
-                    rp: rpConfig,
-                    user: { id: userIdBytes, name: chalData.user_name, displayName: chalData.display_name },
-                    pubKeyCredParams: [
-                        { type: 'public-key', alg: -7 },
-                        { type: 'public-key', alg: -257 },
-                        { type: 'public-key', alg: -8 },
-                    ],
-                    authenticatorSelection: authSelection,
-                    excludeCredentials: excludeList,
-                    attestation: 'none',
-                    timeout: 60000,
-                }
-            });
+            credential = await navigator.credentials.create(_buildCreateOpts(authSelection));
         } catch (firstErr) {
-            if (authSelection.authenticatorAttachment) {
-                const fallbackSelection = { residentKey: 'preferred', userVerification: 'preferred' };
-                credential = await navigator.credentials.create({
-                    publicKey: {
-                        challenge: challengeBytes,
-                        rp: rpConfig,
-                        user: { id: userIdBytes, name: chalData.user_name, displayName: chalData.display_name },
-                        pubKeyCredParams: [
-                            { type: 'public-key', alg: -7 },
-                            { type: 'public-key', alg: -257 },
-                            { type: 'public-key', alg: -8 },
-                        ],
-                        authenticatorSelection: fallbackSelection,
-                        excludeCredentials: excludeList,
-                        attestation: 'none',
-                        timeout: 60000,
-                    }
-                });
-            } else {
-                throw firstErr;
+            try {
+                if (authSelection.authenticatorAttachment) {
+                    credential = await navigator.credentials.create(_buildCreateOpts({ residentKey: 'preferred', userVerification: 'preferred' }));
+                } else {
+                    throw firstErr;
+                }
+            } catch (secondErr) {
+                const em = (secondErr && secondErr.message) || '';
+                const en = (secondErr && secondErr.name) || '';
+                if (isAndroid && (en === 'NotReadableError' || en === 'UnknownError' || em.includes('credential manager'))) {
+                    credential = await navigator.credentials.create(_buildCreateOpts({ residentKey: 'discouraged', userVerification: 'preferred' }));
+                } else {
+                    throw secondErr;
+                }
             }
         }
 
@@ -1025,6 +1021,7 @@ async function registerWebAuthnPasskey() {
                 keepalive: true,
                 headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
                 body: JSON.stringify({
+                    flow: 'register',
                     error_name: name,
                     error_message: msg.slice(0, 180),
                     platform: platformLabel,

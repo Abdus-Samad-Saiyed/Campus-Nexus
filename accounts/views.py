@@ -2758,6 +2758,12 @@ def report_direct_chat_view(request, enrollment_number):
         description=f"Filed DM report {ref_id} ({reason_category}, transcript_shared={share_transcript}, messages={transcript_count})",
     )
 
+    try:
+        from campus.operations import dispatch_proctorial_escalation_email
+        dispatch_proctorial_escalation_email(report)
+    except Exception:
+        pass
+
     messages.success(
         request,
         f"Your report ({ref_id}) has been submitted securely to campus moderators. Thank you for helping keep our community safe."
@@ -3597,4 +3603,35 @@ def webpush_unsubscribe_view(request):
     if endpoint:
         WebPushSubscription.objects.filter(user=request.user, endpoint=endpoint).delete()
     return JsonResponse({'status': 'success', 'message': 'Push subscription removed.'})
+
+
+@login_required
+@require_POST
+def webpush_test_view(request):
+    """Trigger an end-to-end server Web Push delivery test to the current user's registered devices."""
+    from accounts.notifications import dispatch_web_push
+
+    sub_count = WebPushSubscription.objects.filter(user=request.user).count()
+    if sub_count == 0:
+        return JsonResponse({
+            'status': 'no_subscription',
+            'subscription_count': 0,
+            'message': 'No active Web Push subscription found for this account yet.',
+        })
+
+    dispatch_web_push(
+        request.user.id,
+        {
+            'title': 'Campus Nexus Background Push Test',
+            'body': 'Background Web Push from Campus Nexus server is working on this device.',
+            'url': '/accounts/settings/notifications/',
+            'tag': 'nexus-webpush-test',
+            'category': 'system',
+        },
+    )
+    return JsonResponse({
+        'status': 'success',
+        'subscription_count': sub_count,
+        'message': f'Background Web Push dispatched to {sub_count} registered device(s).',
+    })
 

@@ -419,16 +419,26 @@ def feedback_view(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def edit_feedback_view(request: HttpRequest, feedback_id: int) -> HttpResponse:
-    """Allow author or staff to edit an existing open bug or feedback report."""
+    """Allow report owner or staff to edit an existing unresolved bug or feedback report."""
+    from accounts.demo import is_guest_demo
+
     feedback = get_object_or_404(PlatformFeedback, pk=feedback_id)
+    if is_guest_demo(request):
+        return HttpResponseForbidden("Permission denied: Guest Demo accounts cannot edit reports.")
+
     is_staff_admin = bool(request.user.is_staff or request.user.is_superuser)
-    is_author = bool(feedback.user == request.user or feedback.reported_by == request.user)
+    is_owner = bool(
+        (feedback.user_id is not None and feedback.user_id == request.user.pk)
+        or (feedback.reported_by_id is not None and feedback.reported_by_id == request.user.pk)
+    )
 
-    if not (is_staff_admin or is_author):
-        return HttpResponseForbidden("Permission denied: You can only edit your own feedback reports.")
+    if not (is_staff_admin or is_owner):
+        return HttpResponseForbidden("Permission denied: Non-administrators can only edit their own reports.")
 
-    if feedback.status == 'RESOLVED' and not is_staff_admin:
-        messages.error(request, "Resolved reports cannot be modified.")
+    if feedback.status == 'RESOLVED':
+        if request.method == "POST":
+            return HttpResponseForbidden("Resolved reports are locked and cannot be edited.")
+        messages.error(request, "Resolved reports are locked and cannot be modified.")
         return redirect('feedback')
 
     if request.method == "POST":
@@ -506,10 +516,10 @@ def log_theme_event(request: HttpRequest) -> HttpResponse:
     return JsonResponse({"status": "logged", "theme": theme, "action": action})
 
 
-@login_required
+@rate_limit(key_prefix='passkey_telemetry', limit=30, period_seconds=60)
 @require_POST
 def log_passkey_telemetry(request: HttpRequest) -> HttpResponse:
-    """Record client-side WebAuthn passkey registration errors for device/browser diagnostics."""
+    """Record client-side WebAuthn passkey registration/login errors for device/browser diagnostics."""
     import json as _json
     import logging as _logging
 
@@ -520,19 +530,26 @@ def log_passkey_telemetry(request: HttpRequest) -> HttpResponse:
         except Exception:
             payload = {}
 
+    flow = str(payload.get("flow") or "register")[:20]
     error_name = str(payload.get("error_name") or "UnknownError")[:80]
     platform = str(payload.get("platform") or "Unknown")[:40]
     error_message = str(payload.get("error_message") or "")[:180]
     ua_summary = str(payload.get("user_agent") or request.META.get("HTTP_USER_AGENT", ""))[:160]
+    actor = (
+        getattr(request.user, "enrollment_number", request.user.pk)
+        if getattr(request, "user", None) and request.user.is_authenticated
+        else "anonymous"
+    )
 
     _logging.getLogger("django.request").warning(
-        "WebAuthn passkey registration failed: user=%s error_name=%s platform=%s msg=%s ua=%s",
-        getattr(request.user, "enrollment_number", request.user.pk),
+        "WebAuthn passkey %s failed: user=%s error_name=%s platform=%s msg=%s ua=%s",
+        flow,
+        actor,
         error_name,
         platform,
         error_message,
         ua_summary,
     )
-    return JsonResponse({"status": "logged", "error_name": error_name, "platform": platform})
+    return JsonResponse({"status": "logged", "flow": flow, "error_name": error_name, "platform": platform})
 
 

@@ -20,6 +20,7 @@ from accommodate.selectors.application_selectors import (
     get_user_applications,
     get_user_memberships,
 )
+from accommodate.services import notify_accommodate_user
 from accommodate.services.membership_service import (
     leave_group,
     remove_member,
@@ -87,6 +88,14 @@ def leave_group_view(request: HttpRequest, membership_id) -> HttpResponse:
     try:
         leave_group(membership.id, request.user)
         messages.success(request, "You have departed from the group.")
+        notify_accommodate_user(
+            membership.group.current_owner,
+            title="Stay Member Departed",
+            content=f"{request.user.display_name} left stay group '{membership.group.title}'.",
+            url=f"/accommodate/groups/{group_id}/manage/",
+            sender_user=request.user,
+            tag=f"acc-leave-{membership.id}",
+        )
         return redirect('accommodate:my_groups')
     except GroupStateError as e:
         messages.error(request, str(e))
@@ -117,6 +126,14 @@ def remove_member_view(request: HttpRequest, membership_id) -> HttpResponse:
             reason_text=reason_text,
         )
         messages.success(request, f"{membership.user.display_name} has been removed from the group.")
+        notify_accommodate_user(
+            membership.user,
+            title="Removed from Stay Group",
+            content=f"Your membership in '{membership.group.title}' has ended.",
+            url=f"/accommodate/my-groups/",
+            sender_user=request.user,
+            tag=f"acc-removed-{membership.id}",
+        )
     except Exception as e:
         messages.error(request, f"Removal failed: {e}")
 

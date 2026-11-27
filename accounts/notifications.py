@@ -76,9 +76,18 @@ def dispatch_web_push(user_id: int, payload: dict):
                         except Exception:
                             pass
                     else:
-                        logger.warning("WebPush delivery failure for sub %s: %s", sub.id, ex)
+                        status_code = ex.response.status_code if ex.response is not None else 'unknown'
+                        logger.warning("WebPush delivery failure (status=%s) for sub %s: %s", status_code, sub.id, ex)
+                        logging.getLogger('django.request').warning(
+                            "WebPush delivery failure user_id=%s sub_id=%s status=%s: %s",
+                            user_id, sub.id, status_code, ex
+                        )
                 except Exception as e:
                     logger.warning("Unexpected WebPush error for sub %s: %s", sub.id, e)
+                    logging.getLogger('django.request').warning(
+                        "Unexpected WebPush error user_id=%s sub_id=%s: %s",
+                        user_id, sub.id, e
+                    )
         except Exception as exc:
             logger.warning("Error in dispatch_web_push worker: %s", exc)
         finally:

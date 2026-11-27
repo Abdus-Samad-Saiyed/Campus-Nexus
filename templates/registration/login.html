@@ -566,10 +566,27 @@ async function startAppPasskeyLogin(enrollment) {
     } catch (err) {
         console.error('[Passkey] Sign-in failed:', err);
         let errDesc = err.message || 'Passkey authentication failed.';
+        try {
+            const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+            const ua = navigator.userAgent || '';
+            const plat = /Android/i.test(ua) ? 'Android' : (/iPhone|iPad|iPod/i.test(ua) ? 'iOS' : (/Macintosh/i.test(ua) ? 'macOS' : 'Desktop/Other'));
+            fetch("{% url 'log_passkey_telemetry' %}", {
+                method: 'POST',
+                keepalive: true,
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+                body: JSON.stringify({
+                    flow: 'login',
+                    error_name: err.name || 'Error',
+                    error_message: String(errDesc).slice(0, 180),
+                    platform: plat,
+                    user_agent: ua.slice(0, 160),
+                }),
+            }).catch(() => {});
+        } catch (e) {}
         if (err.name === 'NotAllowedError') {
             errDesc = 'Passkey cancelled or not allowed. Ensure your device screen lock is set up, or enter your campus password below.';
-        } else if (errDesc.includes('credential manager') || err.name === 'NotReadableError') {
-            errDesc = 'Credential manager error: Ensure screen lock is enabled and Google Play Services is updated.';
+        } else if (errDesc.includes('credential manager') || err.name === 'NotReadableError' || err.name === 'UnknownError') {
+            errDesc = 'Credential manager error: Ensure screen lock is enabled and Google Play Services / Password Manager is updated.';
         }
         if (statusDiv) statusDiv.innerHTML = '<span class="text-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errDesc + '</span>';
         if (btn) {

@@ -183,20 +183,20 @@
                     {% if leaderboard %}
                         <div class="d-flex flex-column gap-2 mb-3">
                             {% for hunter in leaderboard %}
-                                <div class="d-flex align-items-center justify-content-between p-2 rounded bg-black bg-opacity-40 border border-secondary border-opacity-25">
-                                    <div class="d-flex align-items-center gap-2 min-w-0">
-                                        <span class="badge {% if forloop.counter == 1 %}bg-warning text-dark{% elif forloop.counter == 2 %}bg-secondary text-light{% elif forloop.counter == 3 %}bg-danger bg-opacity-75 text-light{% else %}bg-dark text-secondary{% endif %} rounded-pill fw-bold" style="font-size: 0.72rem; min-width: 24px;">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between p-2 rounded bg-black bg-opacity-40 border border-secondary border-opacity-25 gap-2">
+                                    <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                                        <span class="badge {% if forloop.counter == 1 %}bg-warning text-dark{% elif forloop.counter == 2 %}bg-secondary text-light{% elif forloop.counter == 3 %}bg-danger bg-opacity-75 text-light{% else %}bg-dark text-secondary{% endif %} rounded-pill fw-bold flex-shrink-0" style="font-size: 0.72rem; min-width: 24px;">
                                             #{{ forloop.counter }}
                                         </span>
                                         <span class="fw-semibold text-white text-truncate" style="font-size: 0.88rem;">
                                             {{ hunter.submitter_name }}
                                         </span>
                                     </div>
-                                    <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle small py-0.5 px-2" style="font-size: 0.72rem;">
+                                    <div class="d-flex align-items-center gap-1.5 flex-shrink-0 ms-auto">
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle small py-0.5 px-2 text-nowrap" style="font-size: 0.72rem;">
                                             <i class="bi bi-bug me-1"></i>{{ hunter.bugs }} Bug{{ hunter.bugs|pluralize }}
                                         </span>
-                                        <span class="badge bg-dark border border-secondary text-secondary small py-0.5 px-2" style="font-size: 0.72rem;">
+                                        <span class="badge bg-dark border border-secondary text-secondary small py-0.5 px-2 text-nowrap" style="font-size: 0.72rem;">
                                             {{ hunter.total }} Total
                                         </span>
                                     </div>
@@ -443,7 +443,7 @@
                                         </span>
                                     {% endif %}
 
-                                    <span class="badge bg-secondary-subtle text-light border border-secondary d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold" style="font-size: 0.72rem;">
+                                    <span class="badge bg-secondary-subtle text-secondary border border-secondary d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold" style="font-size: 0.72rem;">
                                         <i class="bi bi-grid-fill"></i> {{ fb.get_module_category_display|default:"General" }}
                                     </span>
                                     {% if fb.is_private %}
@@ -502,7 +502,7 @@
 
                         <div class="d-flex flex-wrap justify-content-between align-items-center pt-2 border-top border-secondary border-opacity-15 small text-secondary gap-2">
                             <div class="d-inline-flex align-items-center flex-wrap gap-1">
-                                <span class="rounded-circle bg-secondary bg-opacity-25 text-light d-inline-flex align-items-center justify-content-center fw-bold me-1" style="width: 22px; height: 22px; font-size: 0.72rem;">
+                                <span class="rounded-circle bg-secondary bg-opacity-25 text-body d-inline-flex align-items-center justify-content-center fw-bold me-1" style="width: 22px; height: 22px; font-size: 0.72rem;">
                                     {{ fb.submitter_name|default:"A"|slice:":1"|upper }}
                                 </span>
                                 <span>Reported by: <strong class="text-white">{{ fb.submitter_name|default:"Anonymous Student" }}</strong></span>
@@ -520,36 +520,36 @@
                                     &bull; <i class="bi bi-calendar3 ms-1 me-1"></i>{{ fb.created_at|date:"M d, Y" }}
                                 </span>
                             </div>
-                            <div class="d-flex align-items-center gap-2">
-                                {% if user.is_authenticated %}
-                                    {% if user == fb.user or user == fb.reported_by or is_admin %}
-                                        <a href="{% url 'edit_feedback' fb.id %}" class="btn btn-outline-info btn-sm py-1 px-2.5 d-inline-flex align-items-center gap-1" style="font-size: 0.74rem;">
+                            <div class="d-flex flex-wrap align-items-center gap-2 justify-content-start justify-content-md-end ms-md-auto feedback-card-actions">
+                                {% if user.is_authenticated and not is_guest_demo and fb.status != 'RESOLVED' %}
+                                    {% if is_admin or user.id == fb.user_id or user.id == fb.reported_by_id %}
+                                        <a href="{% url 'edit_feedback' fb.id %}" class="btn btn-outline-info btn-sm py-1 px-2.5 d-inline-flex align-items-center gap-1 text-nowrap flex-shrink-0" style="font-size: 0.75rem; border-radius: 999px;">
                                             <i class="bi bi-pencil-square"></i> Edit
                                         </a>
                                     {% endif %}
                                 {% endif %}
                                 {% if is_admin %}
                                     {% if fb.status == 'OPEN' %}
-                                        <form method="POST" action="{% url 'admin_update_feedback_status' fb.id %}" class="m-0 d-inline">
+                                        <form method="POST" action="{% url 'admin_update_feedback_status' fb.id %}" class="m-0 d-inline flex-shrink-0">
                                             {% csrf_token %}
                                             <input type="hidden" name="status" value="IN_REVIEW">
                                             <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                            <button type="submit" class="btn btn-outline-warning btn-sm py-1 px-2.5 d-inline-flex align-items-center gap-1" style="font-size: 0.74rem;">
+                                            <button type="submit" class="btn btn-outline-warning btn-sm py-1 px-2.5 d-inline-flex align-items-center gap-1 text-nowrap" style="font-size: 0.75rem; border-radius: 999px;">
                                                 <i class="bi bi-hourglass-split"></i> In-Review
                                             </button>
                                         </form>
                                     {% endif %}
                                     {% if fb.status != 'RESOLVED' %}
-                                        <form method="POST" action="{% url 'admin_complete_feedback' fb.id %}" class="m-0 d-inline">
+                                        <form method="POST" action="{% url 'admin_complete_feedback' fb.id %}" class="m-0 d-inline flex-shrink-0">
                                             {% csrf_token %}
                                             <input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                            <button type="submit" class="btn btn-outline-success btn-sm py-1 px-2.5 d-inline-flex align-items-center gap-1" style="font-size: 0.74rem;">
+                                            <button type="submit" class="btn btn-outline-success btn-sm py-1 px-2.5 d-inline-flex align-items-center gap-1 text-nowrap" style="font-size: 0.75rem; border-radius: 999px;">
                                                 <i class="bi bi-check2-circle"></i> Mark Resolved
                                             </button>
                                         </form>
                                     {% endif %}
-                                    <a href="{% url 'operational_dashboard' %}?tab=feedback" class="btn btn-outline-secondary btn-sm py-1 px-2 text-decoration-none" style="font-size: 0.74rem;">
-                                        <i class="bi bi-speedometer2 me-1"></i> Operations &rarr;
+                                    <a href="{% url 'operational_dashboard' %}?tab=feedback" class="btn btn-outline-secondary btn-sm py-1 px-2.5 d-inline-flex align-items-center gap-1 text-decoration-none text-nowrap flex-shrink-0" style="font-size: 0.75rem; border-radius: 999px;">
+                                        <i class="bi bi-speedometer2"></i> Operations &rarr;
                                     </a>
                                 {% endif %}
                             </div>
@@ -560,13 +560,13 @@
         </div>
 
         <!-- Single-page end notice & summary -->
-        <div class="text-center py-4 text-secondary small border-top border-secondary border-opacity-25 mt-2">
+        <div class="text-center py-4 pb-5 mb-4 text-secondary small border-top border-secondary border-opacity-25 mt-2">
             <i class="bi bi-check2-all text-success me-1"></i> Displaying {{ feedbacks|length }} community submissions on a single view
         </div>
 
         <!-- Floating Back to Top Button -->
         <button type="button" id="backToTopBtn" class="btn btn-green rounded-circle shadow-lg"
-                style="position: fixed; bottom: 28px; right: 28px; width: 44px; height: 44px; display: none; z-index: 1050; padding: 0;"
+                style="position: fixed; bottom: 18px; right: 16px; width: 40px; height: 40px; display: none; z-index: 1050; padding: 0;"
                 title="Back to Top" aria-label="Back to Top" onclick="window.scrollTo({top: 0, behavior: 'smooth'});">
             <i class="bi bi-arrow-up fs-5"></i>
         </button>

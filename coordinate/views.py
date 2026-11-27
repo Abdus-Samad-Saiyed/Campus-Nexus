@@ -1668,37 +1668,11 @@ def report_incident(request, ride_id):
 
     # Dispatch proctorial notification email to configured administration recipients
     try:
-        from django.conf import settings
-        from django.core.mail import EmailMultiAlternatives
-        from django.template.loader import render_to_string
-        from accounts.models import PlatformRuntimeState
-
-        to_recipients_str = PlatformRuntimeState.objects.filter(key='proctorial_routing_to').values_list('value_text', flat=True).first() or 'asaiyed_2024bcse065@nitsri.ac.in'
-        cc_recipients_str = PlatformRuntimeState.objects.filter(key='proctorial_routing_cc').values_list('value_text', flat=True).first() or ''
-        bcc_recipients_str = PlatformRuntimeState.objects.filter(key='proctorial_routing_bcc').values_list('value_text', flat=True).first() or ''
-
-        to_list = [addr.strip() for addr in to_recipients_str.split(',') if addr.strip()]
-        cc_list = [addr.strip() for addr in cc_recipients_str.split(',') if addr.strip()]
-        bcc_list = [addr.strip() for addr in bcc_recipients_str.split(',') if addr.strip()]
-
-        if to_list:
-            subject = f"[Proctorial Escalation] {report.get_category_display()} - Ref: {reference_id}"
-            text_body = render_to_string('emails/proctorial_incident_notification.txt', {'report': report})
-            html_body = render_to_string('emails/proctorial_incident_notification.html', {'report': report})
-
-            email_msg = EmailMultiAlternatives(
-                subject=subject,
-                body=text_body,
-                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'security@campus-nexus.online'),
-                to=to_list,
-                cc=cc_list,
-                bcc=bcc_list,
-            )
-            email_msg.attach_alternative(html_body, 'text/html')
-            email_msg.send(fail_silently=True)
+        from campus.operations import dispatch_proctorial_escalation_email
+        dispatch_proctorial_escalation_email(report)
     except Exception as e:
         import logging
-        logging.getLogger(__name__).warning("Failed to dispatch proctorial escalation email: %s", e)
+        logging.getLogger('django.request').warning("Failed to dispatch proctorial escalation email: %s", e)
 
     log_audit_event(
         event_type="INCIDENT_ESCALATED",

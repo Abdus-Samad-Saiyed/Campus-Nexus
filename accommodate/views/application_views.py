@@ -25,6 +25,7 @@ from accommodate.services.application_service import (
     submit_application,
     withdraw_application,
 )
+from accommodate.services import notify_accommodate_user
 from accommodate.services.objection_service import record_objection, withdraw_objection
 
 
@@ -62,10 +63,34 @@ def apply_view(request: HttpRequest, group_id) -> HttpResponse:
         )
         if app.status == 'APPROVED':
             messages.success(request, f"Welcome to '{group.title}'! Your admission was confirmed automatically.")
+            notify_accommodate_user(
+                group.current_owner,
+                title="New Stay Member Joined",
+                content=f"{request.user.display_name} joined your stay group '{group.title}'.",
+                url=f"/accommodate/groups/{group.id}/manage/",
+                sender_user=request.user,
+                tag=f"acc-join-{app.id}",
+            )
         elif app.status == 'WAITLISTED':
             messages.info(request, f"You are currently waitlisted for '{group.title}'. You will be admitted automatically when capacity opens.")
+            notify_accommodate_user(
+                group.current_owner,
+                title="Stay Group Waitlist Entry",
+                content=f"{request.user.display_name} joined the waitlist for '{group.title}'.",
+                url=f"/accommodate/groups/{group.id}/manage/",
+                sender_user=request.user,
+                tag=f"acc-waitlist-{app.id}",
+            )
         else:
             messages.success(request, f"Your join application for '{group.title}' has been submitted for peer review.")
+            notify_accommodate_user(
+                group.current_owner,
+                title="New Stay Application",
+                content=f"{request.user.display_name} applied to join '{group.title}'.",
+                url=f"/accommodate/groups/{group.id}/manage/",
+                sender_user=request.user,
+                tag=f"acc-apply-{app.id}",
+            )
     except OverlapConflictError as e:
         messages.error(request, str(e))
     except (GroupStateError, ApplicationStateError, PermissionDeniedError, Exception) as e:
@@ -98,6 +123,14 @@ def approve_application_view(request: HttpRequest, application_id) -> HttpRespon
         membership = approve_manual(app.id, request.user)
         applicant_name = app.applicant.display_name
         messages.success(request, f"{applicant_name} has been admitted to the group.")
+        notify_accommodate_user(
+            app.applicant,
+            title="Stay Application Approved",
+            content=f"You have been admitted to stay group '{app.group.title}'!",
+            url=f"/accommodate/groups/{group_id}/",
+            sender_user=request.user,
+            tag=f"acc-approved-{app.id}",
+        )
     except CapacityRequiredError as e:
         messages.error(request, str(e))
     except Exception as e:
@@ -117,6 +150,14 @@ def reject_application_view(request: HttpRequest, application_id) -> HttpRespons
     try:
         reject_application(app.id, request.user, reason)
         messages.success(request, f"Application from {app.applicant.display_name} has been rejected.")
+        notify_accommodate_user(
+            app.applicant,
+            title="Stay Application Update",
+            content=f"Your application for '{app.group.title}' was not approved.",
+            url=f"/accommodate/my-applications/",
+            sender_user=request.user,
+            tag=f"acc-rejected-{app.id}",
+        )
     except Exception as e:
         messages.error(request, f"Rejection failed: {e}")
 
@@ -137,6 +178,14 @@ def object_application_view(request: HttpRequest, application_id) -> HttpRespons
             reason=reason,
         )
         messages.warning(request, "Your peer objection has been recorded for the group owner's review.")
+        notify_accommodate_user(
+            app.group.current_owner,
+            title="Peer Objection Recorded",
+            content=f"A peer raised an objection on {app.applicant.display_name}'s stay application for '{app.group.title}'.",
+            url=f"/accommodate/groups/{app.group_id}/manage/",
+            sender_user=request.user,
+            tag=f"acc-objection-{app.id}",
+        )
     except Exception as e:
         messages.error(request, f"Objection could not be recorded: {e}")
 
