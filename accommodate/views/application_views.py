@@ -18,7 +18,10 @@ from accommodate.models import (
     AccommodationJoinApplication,
     AccommodationMembership,
 )
-from accommodate.selectors.application_selectors import get_user_applications
+from accommodate.selectors.application_selectors import (
+    get_user_applications,
+    get_user_memberships,
+)
 from accommodate.services.admission_service import approve_manual
 from accommodate.services.application_service import (
     reject_application,
@@ -208,7 +211,10 @@ def withdraw_objection_view(request: HttpRequest, objection_id) -> HttpResponse:
 @login_required
 def my_applications_view(request: HttpRequest) -> HttpResponse:
     """View all outgoing join applications submitted by the logged-in student."""
+    data = get_user_memberships(request.user)
     applications = get_user_applications(request.user)
-    return render(request, 'accommodate/my_applications.html', {
+    return render(request, 'accommodate/my_groups.html', {
+        'active_memberships': data['active_memberships'],
+        'past_memberships': data['past_memberships'],
         'applications': applications,
     })

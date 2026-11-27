@@ -90,6 +90,75 @@ a.settings-card-clickable:hover .settings-card {
     padding: 0.2rem 0.5rem;
     border-radius: 6px;
 }
+
+/* Light Mode Surface & Text Parity */
+[data-bs-theme="light"] .settings-nav-card,
+[data-theme="light"] .settings-nav-card,
+body.light-theme .settings-nav-card,
+[data-bs-theme="light"] .settings-card,
+[data-theme="light"] .settings-card,
+body.light-theme .settings-card {
+    background: #ffffff !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05) !important;
+}
+
+[data-bs-theme="light"] .settings-nav-item,
+[data-theme="light"] .settings-nav-item,
+body.light-theme .settings-nav-item {
+    color: #475569 !important;
+}
+
+[data-bs-theme="light"] .settings-nav-item:hover,
+[data-theme="light"] .settings-nav-item:hover,
+body.light-theme .settings-nav-item:hover {
+    color: #0f172a !important;
+    background: #f1f5f9 !important;
+}
+
+[data-bs-theme="light"] .settings-nav-item.active,
+[data-theme="light"] .settings-nav-item.active,
+body.light-theme .settings-nav-item.active {
+    color: #047857 !important;
+    background: rgba(4, 120, 87, 0.1) !important;
+    border: 1px solid rgba(4, 120, 87, 0.28) !important;
+}
+
+[data-bs-theme="light"] .settings-panel,
+[data-theme="light"] .settings-panel,
+body.light-theme .settings-panel,
+[data-bs-theme="light"] .settings-field-group,
+[data-theme="light"] .settings-field-group,
+body.light-theme .settings-field-group {
+    background: #f8fafc !important;
+    border: 1px solid #e2e8f0 !important;
+}
+
+[data-bs-theme="light"] .read-only-badge,
+[data-theme="light"] .read-only-badge,
+body.light-theme .read-only-badge {
+    background: #e2e8f0 !important;
+    border-color: #cbd5e1 !important;
+    color: #334155 !important;
+}
+
+[data-bs-theme="light"] .settings-shell .text-white:not(.btn):not(.badge):not(.btn *),
+[data-theme="light"] .settings-shell .text-white:not(.btn):not(.badge):not(.btn *),
+body.light-theme .settings-shell .text-white:not(.btn):not(.badge):not(.btn *),
+[data-bs-theme="light"] .settings-shell .text-light:not(.btn):not(.badge):not(.btn *),
+[data-theme="light"] .settings-shell .text-light:not(.btn):not(.badge):not(.btn *),
+body.light-theme .settings-shell .text-light:not(.btn):not(.badge):not(.btn *) {
+    color: #0f172a !important;
+}
+
+[data-bs-theme="light"] .settings-shell .text-secondary,
+[data-theme="light"] .settings-shell .text-secondary,
+body.light-theme .settings-shell .text-secondary,
+[data-bs-theme="light"] .settings-shell .text-muted,
+[data-theme="light"] .settings-shell .text-muted,
+body.light-theme .settings-shell .text-muted {
+    color: #475569 !important;
+}
 </style>
 {% endblock %}
 
@@ -146,21 +215,29 @@ a.settings-card-clickable:hover .settings-card {
     {% endif %}
 
     <div class="row g-3 g-md-4">
-        <!-- Mobile Horizontal Tab Navigation (Visible on mobile/tablet) -->
+        <!-- Mobile Wrapped Grid Tab Navigation (Visible on mobile/tablet without horizontal overflow) -->
         <div class="col-12 d-lg-none">
-            <div class="d-flex gap-2 overflow-auto pb-1" style="scrollbar-width: none; -webkit-overflow-scrolling: touch;">
-                <a href="{% url 'account_settings_section' section='personal' %}" class="btn btn-sm text-nowrap {% if section == 'personal' %}btn-green fw-bold{% else %}btn-dark-custom text-secondary{% endif %} py-1.5 px-3">
-                    <i class="bi bi-person-vcard-fill me-1"></i> Personal info
-                </a>
-                <a href="{% url 'account_settings_section' section='privacy' %}" class="btn btn-sm text-nowrap {% if section == 'privacy' %}btn-green fw-bold{% else %}btn-dark-custom text-secondary{% endif %} py-1.5 px-3">
-                    <i class="bi bi-shield-lock-fill me-1"></i> Privacy &amp; visibility
-                </a>
-                <a href="{% url 'account_settings_section' section='security' %}" class="btn btn-sm text-nowrap {% if section == 'security' %}btn-green fw-bold{% else %}btn-dark-custom text-secondary{% endif %} py-1.5 px-3">
-                    <i class="bi bi-key-fill me-1"></i> Security &amp; sign-in
-                </a>
-                <a href="{% url 'account_settings_section' section='notifications' %}" class="btn btn-sm text-nowrap {% if section == 'notifications' %}btn-green fw-bold{% else %}btn-dark-custom text-secondary{% endif %} py-1.5 px-3">
-                    <i class="bi bi-bell-fill me-1"></i> Notifications
-                </a>
+            <div class="row g-2">
+                <div class="col-6 col-sm-auto">
+                    <a href="{% url 'account_settings_section' section='personal' %}" class="btn btn-sm w-100 d-inline-flex align-items-center justify-content-center text-nowrap {% if section == 'personal' %}btn-green fw-bold{% else %}btn-dark-custom text-secondary{% endif %} py-2 px-2">
+                        <i class="bi bi-person-vcard-fill me-1.5"></i> Personal info
+                    </a>
+                </div>
+                <div class="col-6 col-sm-auto">
+                    <a href="{% url 'account_settings_section' section='privacy' %}" class="btn btn-sm w-100 d-inline-flex align-items-center justify-content-center text-nowrap {% if section == 'privacy' %}btn-green fw-bold{% else %}btn-dark-custom text-secondary{% endif %} py-2 px-2">
+                        <i class="bi bi-shield-lock-fill me-1.5"></i> Privacy &amp; visibility
+                    </a>
+                </div>
+                <div class="col-6 col-sm-auto">
+                    <a href="{% url 'account_settings_section' section='security' %}" class="btn btn-sm w-100 d-inline-flex align-items-center justify-content-center text-nowrap {% if section == 'security' %}btn-green fw-bold{% else %}btn-dark-custom text-secondary{% endif %} py-2 px-2">
+                        <i class="bi bi-key-fill me-1.5"></i> Security &amp; sign-in
+                    </a>
+                </div>
+                <div class="col-6 col-sm-auto">
+                    <a href="{% url 'account_settings_section' section='notifications' %}" class="btn btn-sm w-100 d-inline-flex align-items-center justify-content-center text-nowrap {% if section == 'notifications' %}btn-green fw-bold{% else %}btn-dark-custom text-secondary{% endif %} py-2 px-2">
+                        <i class="bi bi-bell-fill me-1.5"></i> Notifications
+                    </a>
+                </div>
             </div>
         </div>
 

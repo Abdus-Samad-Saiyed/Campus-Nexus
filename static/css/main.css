@@ -1376,3 +1376,81 @@ body.light-theme .badge.text-light {
     }
 }
 
+/* Flexbox Truncation Utility & Scrollbar-Clean Horizontal Chip Strips */
+.min-w-0 {
+    min-width: 0 !important;
+}
+
+.clean-chip-scroller {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
+}
+.clean-chip-scroller::-webkit-scrollbar {
+    display: none;
+}
+
+/* Clear Floating Back-to-Top Button Above Page Footer */
+body:has(#backToTopBtn) .footer-custom {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 12px)) !important;
+}
+
+/* Mobile Header Spacing Polish (<430px) */
+@media (max-width: 430px) {
+    .navbar-brand {
+        font-size: 0.9rem !important;
+        gap: 5px !important;
+    }
+    .navbar-mobile-actions {
+        gap: 4px !important;
+    }
+    .navbar-mobile-actions .btn-outline-green {
+        padding: 4px 8px !important;
+        font-size: 0.74rem !important;
+    }
+}
+
+/* Light Mode Semantic Alert & Close Button Contrast */
+[data-bs-theme="light"] .alert-danger,
+[data-theme="light"] .alert-danger,
+body.light-theme .alert-danger {
+    background-color: #fef2f2 !important;
+    border-color: #fecaca !important;
+    color: #991b1b !important;
+}
+
+[data-bs-theme="light"] .alert-success,
+[data-theme="light"] .alert-success,
+body.light-theme .alert-success {
+    background-color: #f0fdf4 !important;
+    border-color: #bbf7d0 !important;
+    color: #166534 !important;
+}
+
+[data-bs-theme="light"] .alert-warning,
+[data-theme="light"] .alert-warning,
+body.light-theme .alert-warning {
+    background-color: #fffbeb !important;
+    border-color: #fde68a !important;
+    color: #92400e !important;
+}
+
+[data-bs-theme="light"] .alert-info,
+[data-theme="light"] .alert-info,
+body.light-theme .alert-info {
+    background-color: #eff6ff !important;
+    border-color: #bfdbfe !important;
+    color: #1e40af !important;
+}
+
+[data-bs-theme="light"] .alert .btn-close-white,
+[data-theme="light"] .alert .btn-close-white,
+body.light-theme .alert .btn-close-white,
+[data-bs-theme="light"] .modal-content.bg-dark .btn-close-white,
+[data-theme="light"] .modal-content.bg-dark .btn-close-white,
+[data-bs-theme="light"] #postLoginPwaPrompt .btn-close-white,
+[data-bs-theme="light"] #feedbackFormCollapse .btn-close-white {
+    filter: none !important;
+    opacity: 0.75;
+}
+

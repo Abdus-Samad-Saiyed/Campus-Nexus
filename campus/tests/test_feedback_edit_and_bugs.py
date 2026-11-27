@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from django.conf import settings
 from django.core import mail
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -257,3 +258,32 @@ class RoutingPushAndDiscoveryTests(TestCase):
         )
         self.assertEqual(api_res.status_code, 200)
         self.assertEqual(api_res.json()["data"]["token_type"], "Bearer")
+
+    def test_accommodate_my_applications_renders_consolidated_hub(self):
+        self.client.force_login(self.u1)
+        with patch(
+            "accommodate.views.application_views.get_user_memberships",
+            return_value={"active_memberships": [], "past_memberships": []},
+        ), patch(
+            "accommodate.views.application_views.get_user_applications",
+            return_value=[],
+        ):
+            res = self.client.get(reverse("accommodate:my_applications"))
+        self.assertEqual(res.status_code, 200)
+        self.assertIn("Submitted Join Applications", res.content.decode("utf-8"))
+
+    def test_mobile_and_light_mode_regression_guards(self):
+        css_text = (settings.BASE_DIR / "static" / "css" / "main.css").read_text(encoding="utf-8")
+        self.assertIn(".min-w-0", css_text)
+        self.assertIn("body:has(#backToTopBtn) .footer-custom", css_text)
+        self.assertIn('[data-bs-theme="light"] .alert-danger', css_text)
+        self.assertIn(".clean-chip-scroller", css_text)
+
+        self.client.force_login(self.u1)
+        settings_html = self.client.get(reverse("account_settings")).content.decode("utf-8")
+        self.assertIn('[data-bs-theme="light"] .settings-card', settings_html)
+        self.assertIn("col-6 col-sm-auto", settings_html)
+
+        learn_more_html = self.client.get("/learn-more/passkeys/").content.decode("utf-8")
+        self.assertIn("flex-grow-1 min-w-0", learn_more_html)
+        self.assertIn("text-wrap", learn_more_html)

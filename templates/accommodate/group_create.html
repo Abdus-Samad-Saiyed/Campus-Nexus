@@ -15,13 +15,13 @@
             <!-- Top Stays Quick Select Bar -->
             {% if popular_stays %}
                 <div class="p-3 rounded-3 mb-4 bg-black bg-opacity-30 border border-secondary border-opacity-30">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mb-2">
                         <span class="small fw-semibold text-light">
                             <i class="bi bi-magic text-warning me-1"></i> Quick Fill from Verified Top Stays:
                         </span>
                         <span class="text-secondary small">1-click populate</span>
                     </div>
-                    <div class="d-flex gap-2 overflow-x-auto pb-1" style="scrollbar-width: thin;">
+                    <div class="d-flex gap-2 overflow-x-auto pb-1 clean-chip-scroller">
                         {% for stay in popular_stays %}
                             <button type="button"
                                     class="btn btn-sm btn-dark-custom text-nowrap py-1 px-2.5 rounded-2 d-flex align-items-center gap-1.5"

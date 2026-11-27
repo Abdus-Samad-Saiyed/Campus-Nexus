@@ -133,14 +133,14 @@
                 </div>
                 <div class="list-group list-group-flush bg-transparent">
                     {% for item in all_topics %}
-                    <a href="/learn-more/{{ item.slug }}/" class="list-group-item list-group-item-action bg-transparent border-secondary border-opacity-40 py-3 px-3 d-flex align-items-center justify-content-between {% if item.slug == current_slug %}active bg-success bg-opacity-10 border-success{% endif %}">
-                        <div class="d-flex align-items-center gap-2 min-w-0">
-                            <i class="bi {{ item.icon }} text-{% if item.slug == current_slug %}success{% else %}secondary{% endif %}"></i>
-                            <span class="small fw-semibold text-truncate {% if item.slug == current_slug %}text-success{% else %}text-white{% endif %}">
+                    <a href="/learn-more/{{ item.slug }}/" class="list-group-item list-group-item-action bg-transparent border-secondary border-opacity-40 py-3 px-3 d-flex align-items-center justify-content-between gap-2 {% if item.slug == current_slug %}active bg-success bg-opacity-10 border-success{% endif %}">
+                        <div class="d-flex align-items-start gap-2 flex-grow-1 min-w-0">
+                            <i class="bi {{ item.icon }} flex-shrink-0 mt-0.5 text-{% if item.slug == current_slug %}success{% else %}secondary{% endif %}"></i>
+                            <span class="small fw-semibold text-wrap {% if item.slug == current_slug %}text-success{% else %}text-white{% endif %}" style="line-height: 1.35;">
                                 {{ item.title }}
                             </span>
                         </div>
-                        <i class="bi bi-chevron-right small text-secondary"></i>
+                        <i class="bi bi-chevron-right small text-secondary flex-shrink-0"></i>
                     </a>
                     {% endfor %}
                 </div>

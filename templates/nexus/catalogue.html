@@ -28,16 +28,16 @@
                     <input type="text"
                            id="servicesSearchInput"
                            class="form-control bg-dark border-secondary text-light"
-                           placeholder="Search services, features, or keywords..."
+                           placeholder="Search services or keywords..."
                            autocomplete="off">
                 </div>
             </div>
-            <div class="col-12 col-md-5 d-flex align-items-center justify-content-between justify-content-md-end gap-2">
-                <div class="btn-group btn-group-sm" role="group" aria-label="Service status filter">
-                    <button type="button" class="btn btn-dark-custom active service-filter-btn" data-filter="all">All Services</button>
-                    <button type="button" class="btn btn-dark-custom service-filter-btn" data-filter="active">Active Now</button>
+            <div class="col-12 col-md-5 d-flex flex-wrap align-items-center justify-content-between justify-content-md-end gap-2">
+                <div class="btn-group btn-group-sm flex-shrink-0" role="group" aria-label="Service status filter">
+                    <button type="button" class="btn btn-dark-custom text-nowrap active service-filter-btn" data-filter="all">All Services</button>
+                    <button type="button" class="btn btn-dark-custom text-nowrap service-filter-btn" data-filter="active">Active Now</button>
                 </div>
-                <span id="servicesFilterCount" class="badge bg-dark border border-secondary text-secondary small py-2 px-2.5">
+                <span id="servicesFilterCount" class="badge bg-dark border border-secondary text-secondary small py-2 px-2.5 text-nowrap flex-shrink-0">
                     {{ services|length }} Services
                 </span>
             </div>

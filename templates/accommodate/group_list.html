@@ -21,7 +21,7 @@
                            id="searchInput"
                            name="q"
                            value="{{ search_query }}"
-                           placeholder="Search by area, landmark, PG name, or group title...">
+                           placeholder="Search area, PG name, or title...">
                 </div>
             </div>
 
@@ -83,13 +83,13 @@
 <!-- Curated Top Student Stays Bar -->
 {% if popular_stays %}
     <div class="glass p-3 rounded-3 mb-4 border border-secondary border-opacity-25" style="background: rgba(15, 23, 42, 0.35);">
-        <div class="d-flex align-items-center justify-content-between mb-2">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mb-2">
             <span class="small text-uppercase fw-bold text-secondary">
                 <i class="bi bi-star-fill text-warning me-1"></i> Top Student Stays &amp; Verified PG Hubs
             </span>
             <span class="small text-secondary" style="font-size: 0.75rem;">1-click filter</span>
         </div>
-        <div class="d-flex gap-2 overflow-x-auto pb-1" style="scrollbar-width: thin;">
+        <div class="d-flex gap-2 overflow-x-auto pb-1 clean-chip-scroller">
             {% for stay in popular_stays %}
                 <button type="button"
                         class="btn btn-sm btn-dark-custom text-nowrap py-1 px-2.5 rounded-2 d-flex align-items-center gap-1.5"
