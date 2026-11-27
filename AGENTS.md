@@ -43,3 +43,45 @@
 4. **Verify before and after changes**:
    - Run relevant unit tests via `.\venv\Scripts\python.exe manage.py test <test_label> --settings=campus.settings.test`.
    - Confirm status codes and side-effects.
+
+---
+
+## 4. Database Model Introspection & Domain Completeness
+
+1. **Never guess model field names**:
+   Before querying or filtering, always introspect fields via Python CLI or inspect `models.py`:
+   `.\venv\Scripts\python.exe -c "import os, django; os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'campus.settings.base'); django.setup(); from accounts.models import <Model>; print([f.name for f in <Model>._meta.fields])"`
+2. **Check for parallel domain models**:
+   Cross-cutting features (e.g. safety reporting, notifications, approvals) often span multiple models (e.g. `DirectMessageReport` in `accounts` alongside `RideIncidentReport` in `coordinate`). Search the codebase for all related entities before designing admin workflows.
+3. **Parameterize telemetry and peak calculations**:
+   Never hardcode historical aggregation windows (e.g. 30-day/lifetime). Always filter metrics by the requested time window (`7d`, `1m`, `3m`, `6m`, `1y`, `all`).
+
+---
+
+## 5. Test Execution & Database Engine Scoping
+
+1. **App-scoped test execution**:
+   The unit test configuration (`campus.settings.test`) uses an in-memory SQLite database. PostgreSQL-specific features (e.g. `DateRangeField` overlap queries in `accommodate`) raise `NotImplementedError` on SQLite.
+2. **Run tests with specific app labels**:
+   Execute: `.\venv\Scripts\python.exe manage.py test accounts coordinate campus --settings=campus.settings.test`.
+
+---
+
+## 6. UI Component Isolation & Dual-Theme Accessibility
+
+1. **Bootstrap switch container isolation**:
+   Never add padding utilities (`.p-2`, `.p-3`) directly to `.form-check.form-switch`. Bootstrap switches rely on `padding-left: 2.5em` with `.form-check-input { margin-left: -2.5em }`. Wrap the switch inside an outer flex container to prevent toggle knob overflow.
+2. **Dual-theme token completeness**:
+   Never assume dark mode classes (`.bg-black`, `.bg-dark`, `.text-white`) work inversely in light mode. Every dark card/container must have an explicit `[data-bs-theme="light"]` rule to prevent black-on-black text.
+3. **Accessible accent contrast**:
+   In light mode (`[data-bs-theme="light"]`), dynamic accents must map to WCAG AA-compliant deep shades (e.g. `#047857` emerald, `#0284c7` cyan, `#b45309` amber), never neon dark-mode values.
+
+---
+
+## 7. Client Lifecycle, Timers & Hardware Parity
+
+1. **Window blur and visibility listeners**:
+   Custom cursors, floating overlays, and UI trackers must always bind `window.addEventListener('blur')` and `document.addEventListener('visibilitychange')` to hide custom elements cleanly when users switch to DevTools / Inspect Element.
+2. **Storage-backed timer states**:
+   Timers stored in `localStorage` / `sessionStorage` must distinguish between uninitialized (`null` / `0`), actively running, and expired states to avoid premature cleanup on page reload.
+

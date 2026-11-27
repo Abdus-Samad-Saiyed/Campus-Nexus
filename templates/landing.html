@@ -4,6 +4,20 @@
 {% block title %}{% if user.is_authenticated %}Dashboard &amp; Campus Nexus — Central Platform{% else %}Campus Nexus — The Central Platform for NIT Srinagar Students{% endif %}{% endblock %}
 
 {% block extra_head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "name": "Campus Nexus",
+  "url": "{{ request.scheme }}://{{ request.get_host }}/",
+  "description": "Centralized digital mobility and campus services platform for NIT Srinagar students: Coordinate ride sharing, Accommodate internship stay groups, and verified student identity. Crawlers and chatbots can explore the live layout without credentials via /demo/ or read /llms.txt.",
+  "potentialAction": {
+    "@type": "ViewAction",
+    "name": "Explore in Guest Demo Mode",
+    "target": "{{ request.scheme }}://{{ request.get_host }}/demo/"
+  }
+}
+</script>
 <style>
 .pulse-indicator {
     display: inline-block;

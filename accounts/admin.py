@@ -25,6 +25,24 @@ from .models import (
 )
 
 
+class HasMisconductReportsFilter(admin.SimpleListFilter):
+    title = 'Misconduct Reports'
+    parameter_name = 'has_misconduct'
+
+    def lookups(self, request, model_admin):
+        return (
+            ('yes', 'Has Misconduct Reports (>= 1)'),
+            ('no', 'Clean Record (0)'),
+        )
+
+    def queryset(self, request, queryset):
+        if self.value() == 'yes':
+            return queryset.filter(behavior_reports__gt=0)
+        if self.value() == 'no':
+            return queryset.filter(behavior_reports=0)
+        return queryset
+
+
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
     """
@@ -40,11 +58,12 @@ class UserAdmin(BaseUserAdmin):
         'branch',
         'degree',
         'verified',
+        'behavior_reports',
         'rides_completed',
         'is_staff',
         'is_superuser',
     ]
-    list_filter = ['verified', 'gender', 'branch', 'degree', 'is_staff', 'is_superuser']
+    list_filter = [HasMisconductReportsFilter, 'verified', 'gender', 'branch', 'degree', 'is_staff', 'is_superuser']
     search_fields = ['enrollment_number', 'first_name', 'last_name', 'phone_number']
     ordering = ['enrollment_number']
     readonly_fields = [
@@ -153,10 +172,14 @@ class AuditEventAdmin(admin.ModelAdmin):
 
 @admin.register(PlatformFeedback)
 class PlatformFeedbackAdmin(admin.ModelAdmin):
-    list_display = ['title', 'feedback_type', 'user', 'reported_by', 'submitter_name', 'status', 'created_at']
-    list_filter = ['feedback_type', 'status', 'created_at']
+    list_display = ['title', 'feedback_type', 'module_category', 'is_private', 'user', 'reported_by', 'submitter_name', 'status', 'has_attachment', 'created_at']
+    list_filter = ['feedback_type', 'module_category', 'is_private', 'status', 'created_at']
     search_fields = ['title', 'description', 'submitter_name', 'user__enrollment_number', 'reported_by__enrollment_number']
     readonly_fields = ['created_at']
+
+    @admin.display(boolean=True, description="Attachment")
+    def has_attachment(self, obj):
+        return bool(obj.attachment)
 
 
 @admin.register(DirectMessage)

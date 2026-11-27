@@ -111,15 +111,26 @@ def api_login(request: HttpRequest) -> JsonResponse:
     if err:
         return err
 
-    enrollment = str(body.get("enrollment_number", "")).strip().upper()
+    raw_identifier = str(
+        body.get("enrollment_number")
+        or body.get("username")
+        or body.get("email")
+        or ""
+    ).strip()
     password = str(body.get("password", ""))
 
-    if not enrollment or not password:
+    if not raw_identifier or not password:
         return json_error(
-            "Both 'enrollment_number' and 'password' are required.",
+            "Both 'enrollment_number' (or 'email'/'username') and 'password' are required.",
             status=400,
             code="MISSING_CREDENTIALS",
         )
+
+    enrollment = raw_identifier.upper()
+    if "@" in raw_identifier:
+        matched_user = User.objects.filter(email__iexact=raw_identifier, is_deleted=False).only("enrollment_number").first()
+        if matched_user:
+            enrollment = matched_user.enrollment_number
 
     user = authenticate(request, username=enrollment, password=password)
     if not user or not user.is_active:

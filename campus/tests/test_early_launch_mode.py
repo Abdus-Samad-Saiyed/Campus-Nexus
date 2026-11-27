@@ -68,7 +68,7 @@ class EarlyLaunchFormTests(TestCase):
         # Pending permanent application is safely preserved (not wiped)
         self.assertEqual(AccountApplication.objects.filter(enrollment_number="2024BCSE901").count(), 1)
 
-    def test_default_institute_email_generated_when_omitted(self):
+    def test_email_required_when_omitted(self):
         form_data = {
             "enrollment_number": "2024BCSE902",
             "full_name": "Sara Ali",
@@ -79,11 +79,8 @@ class EarlyLaunchFormTests(TestCase):
             "confirm_password": "SecurePassword123!",
         }
         form = EarlyLaunchDeclarationForm(data=form_data)
-        self.assertTrue(form.is_valid(), form.errors)
-        user = form.save()
-        self.assertEqual(user.email, "2024bcse902@nitsri.ac.in")
-        self.assertEqual(user.gender, "F")
-        self.assertFalse(user.verified)
+        self.assertFalse(form.is_valid())
+        self.assertIn("email", form.errors)
 
     def test_invalid_enrollment_format_rejected(self):
         form_data = {
@@ -149,12 +146,15 @@ class EarlyLaunchViewTests(TestCase):
 
     @override_settings(EARLY_LAUNCH_MODE=True)
     def test_apply_view_post_creates_and_logs_in_user(self):
+        from accounts.two_factor import create_phone_otp
+        _, raw_otp = create_phone_otp(phone_number="+919876543210", email="tariq905@nitsri.ac.in", purpose="SIGNUP")
         post_data = {
             "enrollment_number": "2024BCSE905",
             "full_name": "Tariq Ahmad",
             "gender": "M",
             "phone_number": "+919876543210",
             "email": "tariq905@nitsri.ac.in",
+            "phone_otp": raw_otp,
             "password": "SecurePassword123!",
             "confirm_password": "SecurePassword123!",
         }
@@ -176,6 +176,22 @@ class EarlyLaunchViewTests(TestCase):
 
         # Verify client is actively authenticated
         self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
+
+    @override_settings(EARLY_LAUNCH_MODE=True)
+    def test_apply_view_post_without_otp_rejected_in_early_launch(self):
+        post_data = {
+            "enrollment_number": "2024BCSE906",
+            "full_name": "No OTP Student",
+            "gender": "M",
+            "phone_number": "+919876543210",
+            "email": "nootp906@nitsri.ac.in",
+            "password": "SecurePassword123!",
+            "confirm_password": "SecurePassword123!",
+        }
+        response = self.client.post(reverse("apply_account"), data=post_data)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "verification code")
+        self.assertFalse(User.objects.filter(enrollment_number="2024BCSE906").exists())
 
     @override_settings(EARLY_LAUNCH_MODE=False)
     def test_apply_view_get_in_standard_mode(self):

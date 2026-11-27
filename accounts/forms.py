@@ -289,11 +289,11 @@ class EarlyLaunchDeclarationForm(forms.Form):
         }),
     )
     email = forms.EmailField(
-        required=False,
-        label='Institute / Personal Email (Optional)',
+        required=True,
+        label='Institute / Personal Email',
         widget=forms.EmailInput(attrs={
             'class': 'form-control',
-            'placeholder': 'Defaults to enrollment@nitsri.ac.in',
+            'placeholder': 'e.g. 2024bcse065@nitsri.ac.in',
             'autocomplete': 'email',
         }),
     )
@@ -358,11 +358,12 @@ class EarlyLaunchDeclarationForm(forms.Form):
 
     def clean_email(self):
         email = self.cleaned_data.get('email', '').strip().lower()
-        if email and User.objects.filter(email=email, is_deleted=False).exists():
+        if not email:
+            raise forms.ValidationError('Email address is required.')
+        if User.objects.filter(email=email, is_deleted=False).exists():
             raise forms.ValidationError('An account with this email address already exists.')
-        if email:
-            from accounts.utils import release_deleted_user_identifiers
-            release_deleted_user_identifiers(email=email)
+        from accounts.utils import release_deleted_user_identifiers
+        release_deleted_user_identifiers(email=email)
         return email
 
     def clean(self):
@@ -394,7 +395,7 @@ class EarlyLaunchDeclarationForm(forms.Form):
         full_name = self.cleaned_data.get('full_name', '').strip()
         gender = self.cleaned_data.get('gender', '')
         password = self.cleaned_data['password']
-        email = self.cleaned_data.get('email') or f"{enrollment.lower()}@nitsri.ac.in"
+        email = self.cleaned_data['email']
 
         from accounts.utils import release_deleted_user_identifiers
         release_deleted_user_identifiers(enrollment=enrollment, email=email)

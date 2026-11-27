@@ -227,7 +227,7 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-toggle="collapse" data-bs-target="#feedbackFormCollapse" aria-label="Close"></button>
             </div>
 
-            <form id="feedbackForm" method="POST" action="{% url 'feedback' %}" class="d-flex flex-column gap-3">
+            <form id="feedbackForm" method="POST" action="{% url 'feedback' %}" enctype="multipart/form-data" class="d-flex flex-column gap-3">
                 {% csrf_token %}
 
                 <div class="row g-3">
@@ -297,6 +297,22 @@
                     </div>
                 </div>
 
+                <!-- Media / Document Attachment (Screenshots, PDFs, Diagnostic Logs) -->
+                <div>
+                    <label for="feedbackAttachmentModal" class="form-label text-secondary small fw-semibold text-uppercase d-flex justify-content-between align-items-center">
+                        <span>Attachment / Media (Optional)</span>
+                        <span class="text-secondary small font-monospace" style="font-size: 0.7rem;">PNG, JPG, PDF, TXT, ZIP &bull; MAX 10MB</span>
+                    </label>
+                    <input type="file"
+                           id="feedbackAttachmentModal"
+                           name="attachment"
+                           class="form-control bg-dark border-secondary text-light"
+                           accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.zip">
+                    <div class="form-text text-secondary small mt-1">
+                        <i class="bi bi-paperclip me-1"></i>Attach screenshots, crash traces, PDFs of formal reports, or diagnostic archives to speed up investigation. Protected against decompression bombs.
+                    </div>
+                </div>
+
                 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center pt-2">
                     <button type="button" class="btn btn-outline-secondary btn-sm" onclick="routeToGitHubIssue()">
                         <i class="bi bi-github me-1"></i> Pre-fill &amp; Route to GitHub Issue &rarr;
@@ -341,6 +357,15 @@
             </div>
 
             <div class="col-6 col-md-2">
+                <select name="module" class="form-select bg-dark border-secondary text-light" onchange="this.form.submit()">
+                    <option value="">All Modules</option>
+                    {% for code, label in module_choices %}
+                        <option value="{{ code }}" {% if selected_module == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-6 col-md-2">
                 <select name="status" class="form-select bg-dark border-secondary text-light" onchange="this.form.submit()">
                     <option value="">All Statuses</option>
                     {% for code, label in status_choices %}
@@ -349,9 +374,9 @@
                 </select>
             </div>
 
-            <div class="col-12 col-md-2 d-flex gap-1">
+            <div class="col-12 col-md-1 d-flex gap-1">
                 <button type="submit" class="btn btn-green flex-grow-1">Filter</button>
-                {% if search_query or selected_type or selected_status or view_filter %}
+                {% if search_query or selected_type or selected_status or selected_module or view_filter %}
                     <a href="{% url 'feedback' %}" class="btn btn-dark-custom text-secondary" title="Reset Filters"><i class="bi bi-x-lg"></i></a>
                 {% endif %}
             </div>
@@ -417,6 +442,15 @@
                                             <i class="bi bi-check2-circle"></i> Resolved
                                         </span>
                                     {% endif %}
+
+                                    <span class="badge bg-secondary-subtle text-light border border-secondary d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold" style="font-size: 0.72rem;">
+                                        <i class="bi bi-grid-fill"></i> {{ fb.get_module_category_display|default:"General" }}
+                                    </span>
+                                    {% if fb.is_private %}
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold" style="font-size: 0.72rem;">
+                                            <i class="bi bi-shield-lock-fill"></i> Private
+                                        </span>
+                                    {% endif %}
                                 </div>
                                 <h5 class="fw-bold text-white mb-0 mt-1" style="overflow-wrap: anywhere; word-break: break-word;">{{ fb.title }}</h5>
                             </div>
@@ -429,6 +463,42 @@
                         <div class="feedback-desc-box mb-3">
                             <div style="line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; word-break: break-word;">{{ fb.description }}</div>
                         </div>
+
+                        {% if fb.attachment %}
+                            <div class="mb-3 p-2.5 rounded bg-dark border border-secondary border-opacity-25 d-flex align-items-center gap-3">
+                                {% if fb.is_image_attachment %}
+                                    <a href="{{ fb.attachment.url }}" target="_blank" rel="noopener" class="d-inline-block rounded overflow-hidden flex-shrink-0" style="max-width: 140px; max-height: 90px;">
+                                        <img src="{{ fb.attachment.url }}" alt="Attachment preview" class="img-fluid rounded" style="object-fit: cover; max-height: 90px;">
+                                    </a>
+                                    <div>
+                                        <div class="small fw-semibold text-white mb-1"><i class="bi bi-image text-info me-1"></i> Screenshot Attached</div>
+                                        <a href="{{ fb.attachment.url }}" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm py-0 px-2" style="font-size: 0.75rem;">
+                                            <i class="bi bi-arrows-fullscreen me-1"></i> View Full Image
+                                        </a>
+                                    </div>
+                                {% elif fb.is_pdf_attachment %}
+                                    <div class="d-flex align-items-center gap-2">
+                                        <i class="bi bi-file-earmark-pdf-fill fs-2 text-danger"></i>
+                                        <div>
+                                            <div class="small fw-semibold text-white">Formal PDF Document</div>
+                                            <a href="{{ fb.attachment.url }}" target="_blank" rel="noopener" class="btn btn-outline-danger btn-sm py-0 px-2 mt-1" style="font-size: 0.75rem;">
+                                                <i class="bi bi-box-arrow-up-right me-1"></i> Open PDF Dossier
+                                            </a>
+                                        </div>
+                                    </div>
+                                {% else %}
+                                    <div class="d-flex align-items-center gap-2">
+                                        <i class="bi bi-paperclip fs-3 green-accent"></i>
+                                        <div>
+                                            <div class="small fw-semibold text-white">Attached File / Archive</div>
+                                            <a href="{{ fb.attachment.url }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm py-0 px-2 mt-1" style="font-size: 0.75rem;">
+                                                <i class="bi bi-download me-1"></i> Download Attachment
+                                            </a>
+                                        </div>
+                                    </div>
+                                {% endif %}
+                            </div>
+                        {% endif %}
 
                         <div class="d-flex flex-wrap justify-content-between align-items-center pt-2 border-top border-secondary border-opacity-15 small text-secondary gap-2">
                             <div class="d-inline-flex align-items-center flex-wrap gap-1">
@@ -451,7 +521,24 @@
                                 </span>
                             </div>
                             <div class="d-flex align-items-center gap-2">
+                                {% if user.is_authenticated %}
+                                    {% if user == fb.user or user == fb.reported_by or is_admin %}
+                                        <a href="{% url 'edit_feedback' fb.id %}" class="btn btn-outline-info btn-sm py-1 px-2.5 d-inline-flex align-items-center gap-1" style="font-size: 0.74rem;">
+                                            <i class="bi bi-pencil-square"></i> Edit
+                                        </a>
+                                    {% endif %}
+                                {% endif %}
                                 {% if is_admin %}
+                                    {% if fb.status == 'OPEN' %}
+                                        <form method="POST" action="{% url 'admin_update_feedback_status' fb.id %}" class="m-0 d-inline">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="status" value="IN_REVIEW">
+                                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                            <button type="submit" class="btn btn-outline-warning btn-sm py-1 px-2.5 d-inline-flex align-items-center gap-1" style="font-size: 0.74rem;">
+                                                <i class="bi bi-hourglass-split"></i> In-Review
+                                            </button>
+                                        </form>
+                                    {% endif %}
                                     {% if fb.status != 'RESOLVED' %}
                                         <form method="POST" action="{% url 'admin_complete_feedback' fb.id %}" class="m-0 d-inline">
                                             {% csrf_token %}
@@ -461,7 +548,7 @@
                                             </button>
                                         </form>
                                     {% endif %}
-                                    <a href="{% url 'operational_dashboard' %}" class="btn btn-outline-secondary btn-sm py-1 px-2 text-decoration-none" style="font-size: 0.74rem;">
+                                    <a href="{% url 'operational_dashboard' %}?tab=feedback" class="btn btn-outline-secondary btn-sm py-1 px-2 text-decoration-none" style="font-size: 0.74rem;">
                                         <i class="bi bi-speedometer2 me-1"></i> Operations &rarr;
                                     </a>
                                 {% endif %}
@@ -472,28 +559,17 @@
             {% endfor %}
         </div>
 
-        <!-- Pagination -->
-        {% if feedbacks.has_other_pages %}
-            <nav aria-label="Feedback navigation" class="d-flex justify-content-center">
-                <ul class="pagination pagination-sm">
-                    {% if feedbacks.has_previous %}
-                        <li class="page-item">
-                            <a class="page-link bg-dark border-secondary text-light" href="?page={{ feedbacks.previous_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if selected_type %}&type={{ selected_type }}{% endif %}{% if selected_status %}&status={{ selected_status }}{% endif %}{% if view_filter %}&view={{ view_filter }}{% endif %}">&laquo;</a>
-                        </li>
-                    {% endif %}
-                    
-                    <li class="page-item active">
-                        <span class="page-link bg-green border-green text-dark fw-bold">{{ feedbacks.number }} of {{ feedbacks.paginator.num_pages }}</span>
-                    </li>
+        <!-- Single-page end notice & summary -->
+        <div class="text-center py-4 text-secondary small border-top border-secondary border-opacity-25 mt-2">
+            <i class="bi bi-check2-all text-success me-1"></i> Displaying {{ feedbacks|length }} community submissions on a single view
+        </div>
 
-                    {% if feedbacks.has_next %}
-                        <li class="page-item">
-                            <a class="page-link bg-dark border-secondary text-light" href="?page={{ feedbacks.next_page_number }}{% if search_query %}&q={{ search_query }}{% endif %}{% if selected_type %}&type={{ selected_type }}{% endif %}{% if selected_status %}&status={{ selected_status }}{% endif %}{% if view_filter %}&view={{ view_filter }}{% endif %}">&raquo;</a>
-                        </li>
-                    {% endif %}
-                </ul>
-            </nav>
-        {% endif %}
+        <!-- Floating Back to Top Button -->
+        <button type="button" id="backToTopBtn" class="btn btn-green rounded-circle shadow-lg"
+                style="position: fixed; bottom: 28px; right: 28px; width: 44px; height: 44px; display: none; z-index: 1050; padding: 0;"
+                title="Back to Top" aria-label="Back to Top" onclick="window.scrollTo({top: 0, behavior: 'smooth'});">
+            <i class="bi bi-arrow-up fs-5"></i>
+        </button>
 
     {% else %}
         <div class="glass p-5 text-center my-4">
@@ -520,6 +596,19 @@ document.addEventListener('DOMContentLoaded', function() {
     const collapseEl = document.getElementById('feedbackFormCollapse');
     if (collapseEl && collapseEl.classList.contains('show')) {
         collapseEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    const backBtn = document.getElementById('backToTopBtn');
+    if (backBtn) {
+        window.addEventListener('scroll', function() {
+            if (window.scrollY > 250) {
+                backBtn.style.display = 'flex';
+                backBtn.style.alignItems = 'center';
+                backBtn.style.justifyContent = 'center';
+            } else {
+                backBtn.style.display = 'none';
+            }
+        });
     }
 });
 

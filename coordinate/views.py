@@ -685,10 +685,18 @@ def my_rides(request):
         .order_by('-departure_time')
     )
 
+    pending_join_requests = (
+        RideJoinRequest.objects
+        .filter(user=request.user, status='PENDING')
+        .select_related('ride', 'ride__creator')
+        .order_by('-created_at')
+    )
+
     return render(request, 'coordinate/my_rides.html', {
         'active_rides': active_rides,
         'past_rides': past_rides,
         'created_rides': created_rides,
+        'pending_join_requests': pending_join_requests,
     })
 
 
@@ -741,19 +749,28 @@ def create_ride(request):
             if guest_mode:
                 if not request.session.session_key:
                     request.session.save()
-                from accounts.demo import ensure_guest_demo_user
-                demo_user = ensure_guest_demo_user('guest_demo')
-                ride = form.save(commit=False)
-                ride.creator = demo_user or request.user
-                ride.demo_session_key = request.session.session_key
-                ride.save(using='guest_demo')
-                RideParticipant.objects.using('guest_demo').create(
-                    ride=ride,
-                    user=demo_user or request.user,
-                    status=ParticipantStatus.CONFIRMED,
-                )
-                messages.success(request, 'Demo ride created! Stored in the ephemeral third database and visible only to your session.')
-                return redirect('ride_list')
+                try:
+                    from accounts.demo import ensure_guest_demo_ready, ensure_guest_demo_user
+                    ensure_guest_demo_ready()
+                    demo_user = ensure_guest_demo_user('guest_demo')
+                    target_creator = demo_user or request.user
+                    with transaction.atomic(using='guest_demo'):
+                        ride = form.save(commit=False)
+                        ride.creator = target_creator
+                        ride.demo_session_key = request.session.session_key
+                        ride.save(using='guest_demo')
+                        RideParticipant.objects.using('guest_demo').create(
+                            ride=ride,
+                            user=target_creator,
+                            status=ParticipantStatus.CONFIRMED,
+                        )
+                    messages.success(request, 'Demo ride created! Stored in the ephemeral third database and visible only to your session.')
+                    return redirect('ride_list')
+                except Exception as exc:
+                    import logging
+                    logging.getLogger('django.request').exception("Guest Demo ride creation failed: %s", exc)
+                    messages.error(request, 'Could not save demo ride right now. Please try again in a moment.')
+                    return render(request, 'coordinate/create_ride.html', {'form': form, 'active_rides_count': active_rides_count})
 
             with transaction.atomic():
                 User.objects.select_for_update().filter(id=request.user.id).first()
@@ -778,11 +795,30 @@ def create_ride(request):
             messages.success(request, 'Ride created! Share the details with your classmates.')
             return redirect('ride_list')
     else:
-        form = RideRequestForm(user=request.user)
+        default_dep = timezone.localtime(timezone.now() + datetime.timedelta(hours=2)).replace(second=0, microsecond=0)
+        form = RideRequestForm(
+            user=request.user,
+            initial={
+                'departure_time': default_dep.strftime('%Y-%m-%dT%H:%M'),
+                'total_spots': 4,
+            },
+        )
+
+    upcoming_rides = []
+    if not guest_mode:
+        upcoming_rides = list(
+            RideRequest.objects.filter(
+                participants__user=request.user,
+                participants__status=ParticipantStatus.CONFIRMED,
+                status__in=['OPEN', 'FULL'],
+                departure_time__gte=timezone.now(),
+            ).distinct().order_by('departure_time')[:5]
+        )
 
     return render(request, 'coordinate/create_ride.html', {
         'form': form,
         'active_rides_count': active_rides_count,
+        'upcoming_rides': upcoming_rides,
     })
 
 
@@ -892,7 +928,19 @@ def cancel_join_request(request, ride_id):
     except Exception:
         pass
     if deleted:
-        messages.info(request, 'Your join request was cancelled.')
+        messages.info(request, 'Your join request was withdrawn.')
+
+    if request.htmx:
+        return render(request, 'coordinate/partials/ride_actions.html', {
+            'ride': ride,
+            'joined': False,
+            'has_pending': False,
+            'has_active_ride': _user_has_active_ride(request.user),
+        })
+
+    next_url = request.POST.get('next') or request.META.get('HTTP_REFERER')
+    if next_url and ('my_rides' in next_url or 'detail' in next_url or 'rides' in next_url):
+        return redirect(next_url)
     return redirect('ride_list')
 
 
@@ -1617,6 +1665,40 @@ def report_incident(request, ride_id):
         escalated_to_institute=True,
         status='ESCALATED',
     )
+
+    # Dispatch proctorial notification email to configured administration recipients
+    try:
+        from django.conf import settings
+        from django.core.mail import EmailMultiAlternatives
+        from django.template.loader import render_to_string
+        from accounts.models import PlatformRuntimeState
+
+        to_recipients_str = PlatformRuntimeState.objects.filter(key='proctorial_routing_to').values_list('value_text', flat=True).first() or 'asaiyed_2024bcse065@nitsri.ac.in'
+        cc_recipients_str = PlatformRuntimeState.objects.filter(key='proctorial_routing_cc').values_list('value_text', flat=True).first() or ''
+        bcc_recipients_str = PlatformRuntimeState.objects.filter(key='proctorial_routing_bcc').values_list('value_text', flat=True).first() or ''
+
+        to_list = [addr.strip() for addr in to_recipients_str.split(',') if addr.strip()]
+        cc_list = [addr.strip() for addr in cc_recipients_str.split(',') if addr.strip()]
+        bcc_list = [addr.strip() for addr in bcc_recipients_str.split(',') if addr.strip()]
+
+        if to_list:
+            subject = f"[Proctorial Escalation] {report.get_category_display()} - Ref: {reference_id}"
+            text_body = render_to_string('emails/proctorial_incident_notification.txt', {'report': report})
+            html_body = render_to_string('emails/proctorial_incident_notification.html', {'report': report})
+
+            email_msg = EmailMultiAlternatives(
+                subject=subject,
+                body=text_body,
+                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'security@campus-nexus.online'),
+                to=to_list,
+                cc=cc_list,
+                bcc=bcc_list,
+            )
+            email_msg.attach_alternative(html_body, 'text/html')
+            email_msg.send(fail_silently=True)
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning("Failed to dispatch proctorial escalation email: %s", e)
 
     log_audit_event(
         event_type="INCIDENT_ESCALATED",

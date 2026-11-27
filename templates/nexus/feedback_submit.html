@@ -83,12 +83,12 @@
 
             <!-- Submission Form Card -->
             <div class="glass p-4 p-md-5 glass-glow border-success-subtle">
-                <form id="feedbackForm" method="POST" action="{% url 'feedback_submit' %}" class="d-flex flex-column gap-3">
+                <form id="feedbackForm" method="POST" action="{% url 'feedback_submit' %}" enctype="multipart/form-data" class="d-flex flex-column gap-3">
                     {% csrf_token %}
 
                     <div class="row g-3">
-                        <div class="col-md-5">
-                            <label for="feedbackType" class="form-label text-secondary small fw-semibold text-uppercase">Submission Category</label>
+                        <div class="col-md-4">
+                            <label for="feedbackType" class="form-label text-secondary small fw-semibold text-uppercase">Type</label>
                             <select id="feedbackType" name="feedback_type" class="form-select bg-dark border-secondary text-light" required>
                                 <option value="GENERAL" {% if selected_type == 'GENERAL' %}selected{% endif %}>
                                     General Feedback
@@ -105,14 +105,23 @@
                             </select>
                         </div>
 
-                        <div class="col-md-7">
+                        <div class="col-md-4">
+                            <label for="moduleCategory" class="form-label text-secondary small fw-semibold text-uppercase">Module Category</label>
+                            <select id="moduleCategory" name="module_category" class="form-select bg-dark border-secondary text-light" required>
+                                {% for code, label in module_choices %}
+                                    <option value="{{ code }}" {% if code == 'OTHER' %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-4">
                             <label for="feedbackTitle" class="form-label text-secondary small fw-semibold text-uppercase">Subject / Title</label>
                             <input type="text"
                                    id="feedbackTitle"
                                    name="title"
                                    value="{{ title|default:'' }}"
                                    class="form-control bg-dark border-secondary text-light"
-                                   placeholder="{% if selected_type == 'BUG' %}e.g. Mobile navbar dropdown pushes page down{% else %}Short summary of your feedback or idea{% endif %}"
+                                   placeholder="{% if selected_type == 'BUG' %}e.g. Navbar glitch{% else %}Short summary{% endif %}"
                                    maxlength="200"
                                    required>
                         </div>
@@ -127,6 +136,19 @@
                                   placeholder="{% if selected_type == 'BUG' %}Describe what happened, steps to reproduce, and your device/browser...{% else %}Share details, context, or suggestions clearly...{% endif %}"
                                   maxlength="5000"
                                   required>{{ description|default:'' }}</textarea>
+                    </div>
+
+                    <!-- Privacy Option -->
+                    <div class="p-3 rounded bg-dark border border-secondary">
+                        <div class="form-check form-switch m-0 d-flex align-items-center justify-content-between">
+                            <label class="form-check-label text-light fw-semibold small pe-2" for="privateToggle">
+                                <i class="bi bi-shield-lock me-1 text-warning"></i> Mark as Confidential / Private
+                            </label>
+                            <input class="form-check-input ms-0" type="checkbox" name="is_private" id="privateToggle" value="1" style="cursor: pointer; width: 2.5em; height: 1.3em;">
+                        </div>
+                        <div class="text-secondary small mt-2" style="font-size: 0.72rem;">
+                            Visible only to you and platform staff. Recommended for vulnerability reports or sensitive requests.
+                        </div>
                     </div>
 
                     <div class="row g-3">
@@ -154,6 +176,22 @@
                             <div class="form-text text-secondary small" style="font-size: 0.75rem;">
                                 <i class="bi bi-info-circle me-1"></i>Reporting on behalf of another student? Enter their enrollment number and the report will be attributed directly to them in their bug reports and leaderboard.
                             </div>
+                        </div>
+                    </div>
+
+                    <!-- Media / Document Attachment (Screenshots, PDFs, Diagnostic Logs) -->
+                    <div>
+                        <label for="feedbackAttachment" class="form-label text-secondary small fw-semibold text-uppercase d-flex justify-content-between align-items-center">
+                            <span>Attachment / Media (Optional)</span>
+                            <span class="text-secondary small font-monospace" style="font-size: 0.7rem;">PNG, JPG, PDF, TXT, ZIP &bull; MAX 10MB</span>
+                        </label>
+                        <input type="file"
+                               id="feedbackAttachment"
+                               name="attachment"
+                               class="form-control bg-dark border-secondary text-light"
+                               accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.zip">
+                        <div class="form-text text-secondary small mt-1">
+                            <i class="bi bi-paperclip me-1"></i>Attach screenshots, crash traces, PDFs of formal reports, or diagnostic archives to speed up investigation. Protected against decompression bombs.
                         </div>
                     </div>
 

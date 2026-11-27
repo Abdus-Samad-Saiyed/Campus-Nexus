@@ -93,6 +93,116 @@
 {% block extra_head %}
 <!-- Chart.js for Administrative Graphical Representations -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+/* Scoped Incidents & Safety Center Styles */
+.safety-case-card {
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    border-radius: 0.75rem;
+}
+.safety-case-card:hover {
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+}
+.case-pre-transcript {
+    background-color: #0b0f19 !important;
+    color: #34d399 !important;
+    border: 1px solid #1e293b;
+    border-radius: 0.5rem;
+    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    white-space: pre-wrap;
+    word-break: break-word;
+    tab-size: 2;
+    line-height: 1.5;
+}
+.case-statement-box {
+    border-left: 4px solid #f59e0b;
+    border-radius: 0.375rem;
+}
+[data-bs-theme="light"] .safety-case-card {
+    background-color: #ffffff !important;
+    border-color: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+[data-bs-theme="light"] .safety-case-card .text-white {
+    color: #0f172a !important;
+}
+[data-bs-theme="light"] .safety-case-card .text-light {
+    color: #1e293b !important;
+}
+[data-bs-theme="light"] .safety-case-card .text-white-50 {
+    color: #64748b !important;
+}
+[data-bs-theme="light"] .safety-case-card .text-secondary {
+    color: #64748b !important;
+}
+[data-bs-theme="light"] .safety-case-card .bg-dark {
+    background-color: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+}
+[data-bs-theme="light"] .safety-case-card .bg-black {
+    background-color: #0f172a !important;
+}
+[data-bs-theme="light"] .case-party-box {
+    background-color: #f8fafc !important;
+    border-color: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+[data-bs-theme="dark"] .case-party-box {
+    background-color: rgba(255, 255, 255, 0.03) !important;
+    border-color: rgba(255, 255, 255, 0.09) !important;
+    color: #f1f5f9 !important;
+}
+[data-bs-theme="light"] .case-statement-box {
+    background-color: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    border-left: 4px solid #b45309 !important;
+    color: #0f172a !important;
+}
+[data-bs-theme="dark"] .case-statement-box {
+    background-color: rgba(255, 255, 255, 0.02) !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    border-left: 4px solid #f59e0b !important;
+    color: #f1f5f9 !important;
+}
+[data-bs-theme="light"] .case-adjudication-pane {
+    background-color: #f8fafc !important;
+    border-color: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+[data-bs-theme="dark"] .case-adjudication-pane {
+    background-color: rgba(0, 0, 0, 0.25) !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    color: #f1f5f9 !important;
+}
+[data-bs-theme="light"] .case-form-control {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+}
+[data-bs-theme="dark"] .case-form-control {
+    background-color: #111827 !important;
+    color: #f9fafb !important;
+    border-color: #374151 !important;
+}
+[data-bs-theme="light"] .text-purple {
+    color: #7e22ce !important;
+}
+[data-bs-theme="dark"] .text-purple {
+    color: #c084fc !important;
+}
+[data-bs-theme="light"] .bg-purple-subtle {
+    background-color: #f3e8ff !important;
+}
+[data-bs-theme="dark"] .bg-purple-subtle {
+    background-color: rgba(168, 85, 247, 0.15) !important;
+}
+[data-bs-theme="light"] .border-purple-subtle {
+    border-color: #d8b4fe !important;
+}
+[data-bs-theme="dark"] .border-purple-subtle {
+    border-color: rgba(168, 85, 247, 0.3) !important;
+}
+</style>
 {% endblock %}
 
 {% block content %}
@@ -121,7 +231,7 @@
                 </ul>
             </div>
             <a href="{% url 'feedback' %}" class="btn btn-outline-warning" title="View &amp; Manage Community Bug Reports &amp; Feedback">
-                <i class="bi bi-bug me-1"></i> Feedback &amp; Bugs
+                <i class="bi bi-bug me-1"></i> Public Feedback Desk
             </a>
             {% if user.is_superuser %}
                 <a href="{% url 'manage_superusers' %}" class="btn btn-outline-danger" title="Manage Platform Superusers">
@@ -133,6 +243,50 @@
             </a>
         </div>
     </div>
+
+    <!-- Operations Subsystem Navigation Tabs -->
+    <ul class="nav nav-pills mb-4 gap-2 flex-wrap" id="operationsTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link px-3 py-2 fw-semibold {% if active_tab == 'overview' %}active btn-green text-dark{% else %}btn-dark-custom text-white-50 border border-secondary{% endif %}" id="tab-btn-overview" data-bs-toggle="pill" data-bs-target="#tab-pane-overview" type="button" role="tab" aria-controls="tab-pane-overview" aria-selected="{% if active_tab == 'overview' %}true{% else %}false{% endif %}">
+                <i class="bi bi-graph-up me-1"></i> Overview &amp; Telemetry
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link px-3 py-2 fw-semibold {% if active_tab == 'safety' %}active btn-green text-dark{% else %}btn-dark-custom text-white-50 border border-secondary{% endif %}" id="tab-btn-safety" data-bs-toggle="pill" data-bs-target="#tab-pane-safety" type="button" role="tab" aria-controls="tab-pane-safety" aria-selected="{% if active_tab == 'safety' %}true{% else %}false{% endif %}">
+                <i class="bi bi-shield-shaded me-1"></i> Incidents &amp; Safety
+                {% if total_safety_reports_count %}
+                    <span class="badge {% if active_tab == 'safety' %}bg-dark text-white{% else %}bg-danger text-white{% endif %} ms-1">{{ total_safety_reports_count }}</span>
+                {% endif %}
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link px-3 py-2 fw-semibold {% if active_tab == 'feedback' %}active btn-green text-dark{% else %}btn-dark-custom text-white-50 border border-secondary{% endif %}" id="tab-btn-feedback" data-bs-toggle="pill" data-bs-target="#tab-pane-feedback" type="button" role="tab" aria-controls="tab-pane-feedback" aria-selected="{% if active_tab == 'feedback' %}true{% else %}false{% endif %}">
+                <i class="bi bi-bug me-1"></i> Bug Reports &amp; Feedback
+                {% if open_feedback_count %}
+                    <span class="badge {% if active_tab == 'feedback' %}bg-dark text-white{% else %}bg-warning text-dark{% endif %} ms-1">{{ open_feedback_count }} open</span>
+                {% endif %}
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link px-3 py-2 fw-semibold {% if active_tab == 'accounts' %}active btn-green text-dark{% else %}btn-dark-custom text-white-50 border border-secondary{% endif %}" id="tab-btn-accounts" data-bs-toggle="pill" data-bs-target="#tab-pane-accounts" type="button" role="tab" aria-controls="tab-pane-accounts" aria-selected="{% if active_tab == 'accounts' %}true{% else %}false{% endif %}">
+                <i class="bi bi-people me-1"></i> Student Accounts &amp; Verifications
+                {% if physical_verifications|length %}
+                    <span class="badge {% if active_tab == 'accounts' %}bg-dark text-white{% else %}bg-info text-dark{% endif %} ms-1">{{ physical_verifications|length }} pending</span>
+                {% endif %}
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link px-3 py-2 fw-semibold {% if active_tab == 'governance' %}active btn-green text-dark{% else %}btn-dark-custom text-white-50 border border-secondary{% endif %}" id="tab-btn-governance" data-bs-toggle="pill" data-bs-target="#tab-pane-governance" type="button" role="tab" aria-controls="tab-pane-governance" aria-selected="{% if active_tab == 'governance' %}true{% else %}false{% endif %}">
+                <i class="bi bi-sliders me-1"></i> Platform Governance
+            </button>
+        </li>
+    </ul>
+
+    <div class="tab-content" id="operationsTabContent">
+        <!-- ============================================================ -->
+        <!-- TAB 1: OVERVIEW & TELEMETRY                                  -->
+        <!-- ============================================================ -->
+        <div class="tab-pane fade {% if active_tab == 'overview' %}show active{% endif %}" id="tab-pane-overview" role="tabpanel" aria-labelledby="tab-btn-overview">
 
     <!-- Server Telemetry & Runtime Load Bar -->
     <div class="glass p-3 mb-4 border-secondary">
@@ -153,6 +307,35 @@
         </div>
     </div>
 
+    <!-- Priority Operational Alert Desk (Safety Reports & Verifications) -->
+    {% if pending_dm_reports_count > 0 or incidents_count > 0 %}
+    <div class="glass p-3 mb-4 border-danger-subtle bg-danger bg-opacity-10 shadow-sm">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle p-2 bg-danger bg-opacity-20 text-danger border border-danger border-opacity-30 flex-shrink-0">
+                    <i class="bi bi-shield-exclamation fs-4"></i>
+                </div>
+                <div>
+                    <div class="fw-bold text-white small d-flex align-items-center gap-2">
+                        <span>Safety &amp; Disciplinary Reports Require Review</span>
+                        <span class="badge bg-danger">{{ total_safety_reports_count }} Total Active Reports</span>
+                        {% if pending_dm_reports_count > 0 %}
+                            <span class="badge bg-warning text-dark">{{ pending_dm_reports_count }} Pending Direct Message</span>
+                        {% endif %}
+                    </div>
+                    <div class="text-secondary small mt-0.5">
+                        Direct message and ride safety incident reports have been filed and require administrative review.
+                    </div>
+                </div>
+            </div>
+            <a href="?tab=safety" class="btn btn-danger btn-sm text-white fw-bold px-3 py-1.5 flex-shrink-0 d-inline-flex align-items-center gap-1.5">
+                <span>Open Safety Desk</span>
+                <i class="bi bi-arrow-right"></i>
+            </a>
+        </div>
+    </div>
+    {% endif %}
+
     <!-- Server Traffic & Operational Telemetry -->
     <div class="glass p-4 mb-4 border-success-subtle">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -162,8 +345,28 @@
                 </h5>
                 <span class="text-secondary small">Real-time throughput, requests today, user sign-ins, and interval metrics</span>
             </div>
-            <span class="badge bg-success-subtle text-success border border-success-subtle small text-uppercase">
-                Telemetry Active &bull; Uptime: {{ traffic_telemetry.uptime_display }}
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="badge bg-success-subtle text-success border border-success-subtle small text-uppercase">
+                    Telemetry Active &bull; Uptime: {{ traffic_telemetry.uptime_display }}
+                </span>
+            </div>
+        </div>
+
+        <!-- Telemetry & Chart Time Period Selector Pills -->
+        <div class="p-3 mb-4 rounded bg-black bg-opacity-30 border border-secondary d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="text-secondary small fw-semibold text-uppercase"><i class="bi bi-calendar3 me-1"></i> Telemetry Window:</span>
+                <div class="btn-group btn-group-sm" role="group">
+                    <a href="?tab=overview&period=7d" class="btn {% if active_period == '7d' %}btn-green text-dark fw-bold{% else %}btn-outline-secondary{% endif %}">7 Days</a>
+                    <a href="?tab=overview&period=1m" class="btn {% if active_period == '1m' %}btn-green text-dark fw-bold{% else %}btn-outline-secondary{% endif %}">1 Month</a>
+                    <a href="?tab=overview&period=3m" class="btn {% if active_period == '3m' %}btn-green text-dark fw-bold{% else %}btn-outline-secondary{% endif %}">3 Months</a>
+                    <a href="?tab=overview&period=6m" class="btn {% if active_period == '6m' %}btn-green text-dark fw-bold{% else %}btn-outline-secondary{% endif %}">6 Months</a>
+                    <a href="?tab=overview&period=1y" class="btn {% if active_period == '1y' %}btn-green text-dark fw-bold{% else %}btn-outline-secondary{% endif %}">1 Year</a>
+                    <a href="?tab=overview&period=all" class="btn {% if active_period == 'all' %}btn-green text-dark fw-bold{% else %}btn-outline-secondary{% endif %}">Lifetime</a>
+                </div>
+            </div>
+            <span class="text-secondary small">
+                Window Peak Concurrency: <strong class="text-success fs-6">{{ traffic_telemetry.peak_rps }} req/s</strong> &bull; Window Requests: <strong class="text-white">{{ traffic_telemetry.period_requests }}</strong>
             </span>
         </div>
 
@@ -180,7 +383,7 @@
                 <div class="p-3 rounded bg-black bg-opacity-40 border border-secondary">
                     <span class="text-secondary small fw-semibold text-uppercase d-block mb-1">Average Daily Requests</span>
                     <div class="fs-3 fw-bold text-info">{{ traffic_telemetry.avg_daily_requests }}</div>
-                    <span class="text-secondary small">30-day operational average</span>
+                    <span class="text-secondary small">Operational baseline average</span>
                 </div>
             </div>
             <div class="col-sm-6 col-lg-3">
@@ -192,9 +395,9 @@
             </div>
             <div class="col-sm-6 col-lg-3">
                 <div class="p-3 rounded bg-black bg-opacity-40 border border-secondary">
-                    <span class="text-secondary small fw-semibold text-uppercase d-block mb-1">Peak Concurrency (RPS)</span>
+                    <span class="text-secondary small fw-semibold text-uppercase d-block mb-1">Peak Concurrency ({{ active_period|upper }})</span>
                     <div class="fs-3 fw-bold text-success">{{ traffic_telemetry.peak_rps }} <span class="fs-6 text-secondary">req/s</span></div>
-                    <span class="text-secondary small">Avg latency: {{ traffic_telemetry.avg_latency_ms }} ms</span>
+                    <span class="text-secondary small">Window avg latency: {{ traffic_telemetry.period_avg_latency }} ms</span>
                 </div>
             </div>
         </div>
@@ -248,63 +451,75 @@
 
         <div class="col-sm-6 col-lg-3">
             <div class="glass p-3 h-100">
+                <div class="text-secondary small fw-semibold text-uppercase mb-1">Coordinate Rides</div>
+                <div class="stat-value text-white">{{ total_rides }}</div>
+                <div class="text-secondary small mt-2">
+                    <span class="text-emerald fw-semibold">{{ active_rides }} active</span> &bull; {{ completion_rate }}% completion
+                </div>
+            </div>
+        </div>
+
+        <div class="col-sm-6 col-lg-3">
+            <div class="glass p-3 h-100">
                 <div class="text-secondary small fw-semibold text-uppercase mb-1">Concurrent Sessions</div>
-                <div class="stat-value text-info">{{ active_sessions_count }}</div>
+                <div class="stat-value text-white">{{ active_sessions_count }}</div>
                 <div class="text-secondary small mt-2">
-                    <i class="bi bi-people me-1"></i> {{ unique_active_users_count }} unique concurrent user{{ unique_active_users_count|pluralize }}
+                    <i class="bi bi-people-fill me-1 text-info"></i> {{ unique_active_users_count }} unique active users
                 </div>
             </div>
         </div>
 
         <div class="col-sm-6 col-lg-3">
             <div class="glass p-3 h-100">
-                <div class="text-secondary small fw-semibold text-uppercase mb-1">Rides Completed</div>
-                <div class="stat-value text-success">{{ completed_rides }} <span class="text-secondary fs-6 fw-normal">/ {{ total_rides }}</span></div>
+                <div class="text-secondary small fw-semibold text-uppercase mb-1">Safety &amp; Compliance</div>
+                <div class="stat-value text-white">{{ total_safety_reports_count }}</div>
                 <div class="text-secondary small mt-2">
-                    <i class="bi bi-check2-circle me-1 text-success"></i> {{ completion_rate }}% completion rate &bull; {{ active_rides }} active
-                </div>
-            </div>
-        </div>
-
-        <div class="col-sm-6 col-lg-3">
-            <div class="glass p-3 h-100">
-                <div class="text-secondary small fw-semibold text-uppercase mb-1">Proctorial Escalations</div>
-                <div class="stat-value text-danger">{{ incidents_count }}</div>
-                <div class="text-secondary small mt-2">
-                    <i class="bi bi-chat-quote me-1 text-warning"></i> {{ open_feedback_count }} open feedback/bug reports
+                    <span class="text-warning fw-semibold">{{ pending_dm_reports_count }} pending DM reports</span>
                 </div>
             </div>
         </div>
     </div>
 
     <!-- Accommodate Operational Overview Row -->
-    <div class="row g-3 mb-4">
-        <div class="col-sm-6 col-lg-4">
-            <div class="glass p-3 h-100">
-                <div class="text-secondary small fw-semibold text-uppercase mb-1">Total Stay Groups</div>
-                <div class="stat-value text-white">{{ total_accommodate_groups }}</div>
-                <div class="text-secondary small mt-2">
-                    <i class="bi bi-buildings me-1 green-accent"></i> {{ active_accommodate_groups }} active &bull; {{ recruiting_accommodate_groups }} recruiting
+    <div class="glass p-4 mb-4 border-info-subtle">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h5 class="fw-bold text-white mb-0">
+                    <i class="bi bi-buildings text-info me-2"></i>ACCOMMODATE Housing Infrastructure
+                </h5>
+                <span class="text-secondary small">Outstation student housing groups, flatmate recruitment, and active occupancies</span>
+            </div>
+            <a href="{% url 'export_accommodate_groups_csv' %}" class="btn btn-outline-info btn-sm">
+                <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export Groups (CSV)
+            </a>
+        </div>
+        <div class="row g-3">
+            <div class="col-sm-6 col-lg-3">
+                <div class="p-3 rounded bg-black bg-opacity-30 border border-secondary">
+                    <span class="text-secondary small fw-semibold text-uppercase d-block mb-1">Housing Groups</span>
+                    <div class="fs-4 fw-bold text-white">{{ total_accommodate_groups }} <span class="fs-6 text-info">({{ active_accommodate_groups }} active)</span></div>
+                    <span class="text-secondary small">{{ recruiting_accommodate_groups }} currently recruiting</span>
                 </div>
             </div>
-        </div>
-
-        <div class="col-sm-6 col-lg-4">
-            <div class="glass p-3 h-100">
-                <div class="text-secondary small fw-semibold text-uppercase mb-1">Confirmed Stay Occupants</div>
-                <div class="stat-value text-emerald">{{ total_accommodate_occupants }}</div>
-                <div class="text-secondary small mt-2">
-                    <i class="bi bi-people-fill me-1 text-info"></i> Active student members
+            <div class="col-sm-6 col-lg-3">
+                <div class="p-3 rounded bg-black bg-opacity-30 border border-secondary">
+                    <span class="text-secondary small fw-semibold text-uppercase d-block mb-1">Active Occupants</span>
+                    <div class="fs-4 fw-bold text-white">{{ total_accommodate_occupants }}</div>
+                    <span class="text-secondary small">Verified peer tenants</span>
                 </div>
             </div>
-        </div>
-
-        <div class="col-sm-12 col-lg-4">
-            <div class="glass p-3 h-100">
-                <div class="text-secondary small fw-semibold text-uppercase mb-1">Stay Applications Processed</div>
-                <div class="stat-value text-info">{{ total_accommodate_applications }}</div>
-                <div class="text-secondary small mt-2">
-                    <i class="bi bi-envelope-check me-1 text-primary"></i> Across manual &amp; auto FIFO queues
+            <div class="col-sm-6 col-lg-3">
+                <div class="p-3 rounded bg-black bg-opacity-30 border border-secondary">
+                    <span class="text-secondary small fw-semibold text-uppercase d-block mb-1">Applications Filed</span>
+                    <div class="fs-4 fw-bold text-white">{{ total_accommodate_applications }}</div>
+                    <span class="text-secondary small">Cumulative flatmate requests</span>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="p-3 rounded bg-black bg-opacity-30 border border-secondary">
+                    <span class="text-secondary small fw-semibold text-uppercase d-block mb-1">Safety Isolation</span>
+                    <div class="fs-4 fw-bold text-success"><i class="bi bi-shield-check me-1"></i>Enforced</div>
+                    <span class="text-secondary small">Gender &amp; roll verified</span>
                 </div>
             </div>
         </div>
@@ -312,12 +527,12 @@
 
     <!-- Graphical Representations: Interactive Charts Row 1 -->
     <div class="row g-4 mb-4">
-        <!-- Chart 1: 7-Day Activity Trend -->
+        <!-- Chart 1: Activity Trend Matching Window -->
         <div class="col-lg-8">
             <div class="glass p-4 h-100">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <div>
-                        <h5 class="fw-bold text-white mb-0">Platform Growth &amp; Activity (7-Day Period)</h5>
+                        <h5 class="fw-bold text-white mb-0">Platform Growth &amp; Activity ({{ active_period|upper }})</h5>
                         <p class="text-secondary small mb-0">Daily verified student registrations and ride requests created</p>
                     </div>
                     <span class="badge bg-dark border border-secondary text-secondary">Time-Series</span>
@@ -378,117 +593,769 @@
             </div>
         </div>
     </div>
-
-    <!-- Institute Misconduct Incident Escalations Queue -->
-    <div class="glass p-4 mb-4 border-danger-subtle">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
-            <div>
-                <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 small fw-semibold mb-1">
-                    <i class="bi bi-bank2 me-1"></i> Institute Escalation Queue
-                </span>
-                <h5 class="fw-bold text-white mb-0">Disciplinary Reports &amp; Chat Transcript Evidence</h5>
-                <p class="text-secondary small mb-0">
-                    Misconduct reports filed by students with attached in-ride chat transcripts. Escalated directly to the Institute Proctorial Board / DSW.
-                </p>
-            </div>
-            <span class="badge bg-dark border border-secondary text-secondary">{{ incident_reports|length }} Recent Reports</span>
         </div>
 
-        {% if incident_reports %}
-            <div class="table-responsive">
-                <table class="table table-dark table-sm table-hover align-middle mb-0" style="font-size: 0.85rem;">
-                    <thead>
-                        <tr class="text-secondary">
-                            <th>Filing Ref</th>
-                            <th>Ride ID</th>
-                            <th>Reporter</th>
-                            <th>Reported User</th>
-                            <th>Violation Category</th>
-                            <th>Chat Log</th>
-                            <th>Filed At</th>
-                            <th class="text-end">Dossier</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for inc in incident_reports %}
-                            <tr>
-                                <td><code>{{ inc.reference_id }}</code></td>
-                                <td>Ride #{{ inc.ride_id }}</td>
-                                <td class="fw-semibold text-white">{{ inc.reporter.enrollment_number }}</td>
-                                <td>
-                                    {% if inc.reported_user %}
-                                        <span class="text-danger fw-semibold">{{ inc.reported_user.enrollment_number }}</span>
-                                    {% else %}
-                                        <span class="text-secondary fst-italic">General Ride</span>
-                                    {% endif %}
-                                </td>
-                                <td><span class="badge bg-danger-subtle text-danger">{{ inc.get_category_display }}</span></td>
-                                <td>
-                                    {% if inc.include_chat_log %}
-                                        <span class="badge bg-success-subtle text-success"><i class="bi bi-chat-text-fill me-1"></i> Attached</span>
-                                    {% else %}
-                                        <span class="text-secondary small">None</span>
-                                    {% endif %}
-                                </td>
-                                <td class="text-white-50">{{ inc.created_at|date:"M j, H:i" }}</td>
-                                <td class="text-end">
-                                    <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2"
-                                            data-bs-toggle="modal" data-bs-target="#incidentModal-{{ inc.id }}">
-                                        View Dossier
-                                    </button>
-                                </td>
-                            </tr>
+        <!-- ============================================================ -->
+        <!-- TAB 2: INCIDENTS & SAFETY                                    -->
+        <!-- ============================================================ -->
+        <div class="tab-pane fade {% if active_tab == 'safety' %}show active{% endif %}" id="tab-pane-safety" role="tabpanel" aria-labelledby="tab-btn-safety">
 
-                            <!-- Incident Dossier Modal -->
-                            <div class="modal fade" id="incidentModal-{{ inc.id }}" tabindex="-1" aria-hidden="true">
-                                <div class="modal-dialog modal-dialog-centered modal-lg">
-                                    <div class="modal-content glass border-danger-subtle text-white">
-                                        <div class="modal-header border-secondary">
-                                            <h5 class="modal-title fw-bold text-danger">
-                                                <i class="bi bi-bank2 me-1"></i> Incident Dossier &bull; {{ inc.reference_id }}
-                                            </h5>
-                                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                                        </div>
-                                        <div class="modal-body small">
-                                            <div class="p-3 mb-3 rounded bg-dark border border-secondary">
-                                                <div class="row g-2">
-                                                    <div class="col-6">Reporter: <strong>{{ inc.reporter.enrollment_number }}</strong> ({{ inc.reporter.get_full_name }})</div>
-                                                    <div class="col-6">Reported: <strong>{{ inc.reported_user.enrollment_number|default:"Ride General" }}</strong></div>
-                                                    <div class="col-6">Classification: <span class="badge bg-danger">{{ inc.get_category_display }}</span></div>
-                                                    <div class="col-6">Status: <span class="badge bg-warning-subtle text-warning">{{ inc.get_status_display }}</span></div>
+            <!-- Safety Operational Header & Segmented Filter Bar -->
+            <div class="glass p-3 p-md-4 mb-4 border border-secondary border-opacity-25">
+                <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3 pb-3 border-bottom border-secondary border-opacity-25">
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 small fw-semibold">
+                                <i class="bi bi-shield-exclamation me-1"></i> Disciplinary Adjudication Center
+                            </span>
+                            {% if pending_dm_reports_count %}
+                                <span class="badge bg-warning text-dark fw-bold px-2 py-1">
+                                    <i class="bi bi-bell-fill me-1"></i> {{ pending_dm_reports_count }} Action Required
+                                </span>
+                            {% endif %}
+                        </div>
+                        <h4 class="fw-bold text-white mb-0">Student Incident &amp; Safety Adjudication Desk</h4>
+                        <p class="text-secondary small mb-0">
+                            Formal student misconduct dockets with attached evidentiary chat transcripts, student statements, and administrative sanctions.
+                        </p>
+                    </div>
+
+                    <!-- Filter & View Controls -->
+                    <div class="d-flex flex-wrap align-items-center gap-2" id="safety-filter-group">
+                        <button type="button" class="btn btn-sm btn-warning active" data-filter="all">
+                            <i class="bi bi-collection-fill me-1"></i> All Files ({{ total_safety_reports_count }})
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-warning" data-filter="pending">
+                            <i class="bi bi-exclamation-circle-fill me-1"></i> Needs Action
+                            {% if pending_dm_reports_count %}<span class="badge bg-danger text-white ms-1">{{ pending_dm_reports_count }}</span>{% endif %}
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-warning" data-filter="dm">
+                            <i class="bi bi-chat-quote-fill me-1"></i> DM Misconduct ({{ dm_incident_reports|length }})
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-warning" data-filter="ride">
+                            <i class="bi bi-car-front-fill me-1"></i> Ride Incidents ({{ incident_reports|length }})
+                        </button>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small text-secondary">
+                    <div>
+                        <i class="bi bi-info-circle me-1"></i> Disciplinary sanctions apply formal warnings or platform strikes only when confirmed by an administrator. Privileges are never restricted automatically.
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-link text-decoration-none text-secondary p-0 small" id="safety-expand-all-btn">
+                            <i class="bi bi-arrows-expand me-1"></i> Expand All
+                        </button>
+                        <span class="text-secondary">&bull;</span>
+                        <button type="button" class="btn btn-link text-decoration-none text-secondary p-0 small" id="safety-collapse-all-btn">
+                            <i class="bi bi-arrows-collapse me-1"></i> Collapse All
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECTION 1: DIRECT MESSAGE MISCONDUCT DOCKETS -->
+            <div class="safety-subsystem-block mb-4" id="safety-block-dm">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h5 class="fw-bold text-white mb-0">
+                        <i class="bi bi-chat-dots-fill text-purple me-2"></i> Direct Message Conduct Dockets
+                        <span class="badge bg-dark border border-secondary text-secondary ms-2 fs-6 fw-normal">{{ dm_incident_reports|length }}</span>
+                    </h5>
+                    <span class="text-secondary small d-none d-md-inline">Private 1-on-1 direct message violation claims</span>
+                </div>
+
+                {% if dm_incident_reports %}
+                    <div class="safety-cards-container">
+                        {% for dm_inc in dm_incident_reports %}
+                            <div class="safety-case-card glass p-3 p-md-4 mb-3 border border-secondary border-opacity-25 safety-case-item"
+                                 data-case-type="dm"
+                                 data-is-pending="{% if dm_inc.status == 'PENDING' or dm_inc.status == 'INVESTIGATING' %}true{% else %}false{% endif %}"
+                                 id="safety-card-dm-{{ dm_inc.id }}">
+
+                                <!-- Case Header / Summary Bar -->
+                                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 pb-3 border-bottom border-secondary border-opacity-25">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <span class="badge bg-dark border border-secondary font-monospace px-2 py-1 fs-6">
+                                            #{{ dm_inc.reference_id }}
+                                        </span>
+                                        <span class="badge bg-purple-subtle text-purple border border-purple-subtle px-2 py-1">
+                                            <i class="bi bi-chat-quote-fill me-1"></i> Direct Message Misconduct
+                                        </span>
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                                            {{ dm_inc.get_reason_category_display }}
+                                        </span>
+                                        {% if dm_inc.status == 'PENDING' %}
+                                            <span class="badge bg-warning text-dark fw-bold px-2 py-1">
+                                                <i class="bi bi-exclamation-triangle-fill me-1"></i> Pending Review
+                                            </span>
+                                        {% elif dm_inc.status == 'INVESTIGATING' %}
+                                            <span class="badge bg-info text-dark fw-bold px-2 py-1">
+                                                <i class="bi bi-search me-1"></i> Under Investigation
+                                            </span>
+                                        {% elif dm_inc.status == 'RESOLVED' %}
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                                                <i class="bi bi-check-circle-fill me-1"></i> Resolved
+                                            </span>
+                                        {% elif dm_inc.status == 'DISMISSED' %}
+                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1">
+                                                <i class="bi bi-x-circle me-1"></i> Dismissed
+                                            </span>
+                                        {% else %}
+                                            <span class="badge bg-secondary px-2 py-1">{{ dm_inc.get_status_display }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="d-flex align-items-center justify-content-between justify-content-md-end gap-2">
+                                        <span class="text-secondary small">
+                                            <i class="bi bi-clock me-1"></i>{{ dm_inc.created_at|date:"M j, Y &bull; H:i" }} IST
+                                        </span>
+                                        <button class="btn btn-sm btn-outline-warning fw-semibold px-2 py-1"
+                                                type="button"
+                                                data-bs-toggle="collapse"
+                                                data-bs-target="#collapseCase-dm-{{ dm_inc.id }}"
+                                                aria-expanded="{% if dm_inc.status == 'PENDING' or dm_inc.status == 'INVESTIGATING' %}true{% else %}false{% endif %}"
+                                                aria-controls="collapseCase-dm-{{ dm_inc.id }}">
+                                            <span class="collapse-label-toggle">
+                                                {% if dm_inc.status == 'PENDING' or dm_inc.status == 'INVESTIGATING' %}
+                                                    <i class="bi bi-chevron-up me-1"></i> Close Dossier
+                                                {% else %}
+                                                    <i class="bi bi-chevron-down me-1"></i> Review Dossier
+                                                {% endif %}
+                                            </span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Collapsible Dossier & Adjudication Workspace -->
+                                <div class="collapse {% if dm_inc.status == 'PENDING' or dm_inc.status == 'INVESTIGATING' %}show{% endif %} pt-3" id="collapseCase-dm-{{ dm_inc.id }}">
+                                    <!-- Parties Profile Strip -->
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-md-6">
+                                            <div class="case-party-box p-3 rounded border">
+                                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                                    <span class="badge bg-secondary-subtle text-secondary small fw-semibold">
+                                                        <i class="bi bi-person-fill me-1"></i> Complainant (Reporting Student)
+                                                    </span>
+                                                    <code>{{ dm_inc.reporter.enrollment_number }}</code>
+                                                </div>
+                                                <div class="fw-bold text-white fs-6">{{ dm_inc.reporter.get_full_name|default:dm_inc.reporter.username }}</div>
+                                                <div class="text-secondary small mb-2">
+                                                    {{ dm_inc.reporter.degree|default:"Student" }} &bull; {{ dm_inc.reporter.branch|default:"NIT Srinagar" }}
+                                                </div>
+                                                <div class="d-flex flex-wrap gap-2 small">
+                                                    {% if dm_inc.reporter.phone_number %}
+                                                        <a href="tel:{{ dm_inc.reporter.phone_number }}" class="text-decoration-none text-info">
+                                                            <i class="bi bi-telephone me-1"></i>{{ dm_inc.reporter.phone_number }}
+                                                        </a>
+                                                    {% endif %}
+                                                    {% if dm_inc.reporter.email %}
+                                                        <a href="mailto:{{ dm_inc.reporter.email }}" class="text-decoration-none text-secondary">
+                                                            <i class="bi bi-envelope me-1"></i>{{ dm_inc.reporter.email }}
+                                                        </a>
+                                                    {% endif %}
                                                 </div>
                                             </div>
-
-                                            <h6 class="fw-bold text-white mb-1">Student Incident Statement:</h6>
-                                            <div class="p-3 rounded bg-black bg-opacity-50 border border-secondary mb-3 text-white">
-                                                {{ inc.statement }}
-                                            </div>
-
-                                            {% if inc.include_chat_log and inc.chat_transcript %}
-                                                <h6 class="fw-bold text-white mb-1">Captured In-Ride Chat Transcript Evidence:</h6>
-                                                <pre class="p-3 rounded bg-black bg-opacity-70 border border-secondary text-success small" style="max-height: 250px; overflow-y: auto;"><code>{{ inc.chat_transcript }}</code></pre>
-                                            {% endif %}
                                         </div>
-                                        <div class="modal-footer border-secondary">
-                                            <button type="button" class="btn btn-dark-custom" data-bs-dismiss="modal">Close</button>
-                                            <button type="button" class="btn btn-danger btn-sm" onclick="window.print();">
-                                                <i class="bi bi-printer me-1"></i> Print Proctorial Dossier
-                                            </button>
+
+                                        <div class="col-md-6">
+                                            <div class="case-party-box p-3 rounded border border-danger-subtle">
+                                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                                    <span class="badge bg-danger-subtle text-danger small fw-semibold">
+                                                        <i class="bi bi-shield-exclamation me-1"></i> Subject (Reported Student)
+                                                    </span>
+                                                    <code class="text-danger fw-bold">{{ dm_inc.reported_user.enrollment_number }}</code>
+                                                </div>
+                                                <div class="fw-bold text-white fs-6">{{ dm_inc.reported_user.get_full_name|default:dm_inc.reported_user.username }}</div>
+                                                <div class="text-secondary small mb-2">
+                                                    {{ dm_inc.reported_user.degree|default:"Student" }} &bull; {{ dm_inc.reported_user.branch|default:"NIT Srinagar" }}
+                                                </div>
+                                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small">
+                                                    <div class="d-flex flex-wrap gap-2">
+                                                        {% if dm_inc.reported_user.phone_number %}
+                                                            <a href="tel:{{ dm_inc.reported_user.phone_number }}" class="text-decoration-none text-info">
+                                                                <i class="bi bi-telephone me-1"></i>{{ dm_inc.reported_user.phone_number }}
+                                                            </a>
+                                                        {% endif %}
+                                                        {% if dm_inc.reported_user.email %}
+                                                            <a href="mailto:{{ dm_inc.reported_user.email }}" class="text-decoration-none text-secondary">
+                                                                <i class="bi bi-envelope me-1"></i>{{ dm_inc.reported_user.email }}
+                                                            </a>
+                                                        {% endif %}
+                                                    </div>
+                                                    <span class="badge {% if dm_inc.reported_user.behavior_reports > 0 %}bg-danger text-white{% else %}bg-secondary-subtle text-secondary{% endif %}">
+                                                        <i class="bi bi-shield-slash me-1"></i> {{ dm_inc.reported_user.behavior_reports|default:0 }} prior strikes
+                                                    </span>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
+
+                                    <!-- Evidence Section -->
+                                    <div class="mb-3">
+                                        <h6 class="fw-bold text-light mb-2">
+                                            <i class="bi bi-file-earmark-text me-1 text-warning"></i> Complainant's Formal Statement
+                                        </h6>
+                                        <div class="case-statement-box p-3 border mb-3">
+                                            <div class="text-white-50 small mb-1 fst-italic">Submitted narrative:</div>
+                                            <div class="text-light" style="font-size: 0.92rem; line-height: 1.6;">
+                                                {{ dm_inc.statement|default:"(No written narrative submitted)"|linebreaksbr }}
+                                            </div>
+                                        </div>
+
+                                        <!-- Attached Transcript Snapshot -->
+                                        <div class="mb-3">
+                                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                                <h6 class="fw-bold text-light mb-0">
+                                                    <i class="bi bi-chat-left-text me-1 text-success"></i> Attached Chat Transcript Snapshot
+                                                </h6>
+                                                {% if dm_inc.share_transcript and dm_inc.transcript_snapshot %}
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle small">
+                                                            <i class="bi bi-check2-all me-1"></i> {{ dm_inc.transcript_message_count|default:"Evidence" }} Messages Captured
+                                                        </span>
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2"
+                                                                onclick="navigator.clipboard.writeText(document.getElementById('transcript-dm-{{ dm_inc.id }}').innerText); this.innerHTML='<i class=\'bi bi-check2\'></i> Copied'; setTimeout(() => this.innerHTML='<i class=\'bi bi-clipboard\'></i> Copy', 2000);">
+                                                            <i class="bi bi-clipboard me-1"></i> Copy
+                                                        </button>
+                                                    </div>
+                                                {% endif %}
+                                            </div>
+
+                                            {% if dm_inc.share_transcript and dm_inc.transcript_snapshot %}
+                                                <pre id="transcript-dm-{{ dm_inc.id }}" class="case-pre-transcript p-3 small mb-0" style="max-height: 280px; overflow-y: auto;">{{ dm_inc.transcript_snapshot }}</pre>
+                                            {% else %}
+                                                <div class="p-3 text-center text-secondary bg-dark bg-opacity-40 rounded border border-secondary small">
+                                                    <i class="bi bi-chat-slash text-secondary fs-5 d-block mb-1"></i>
+                                                    No direct message chat transcript snapshot was shared with this filing.
+                                                </div>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+
+                                    <!-- Adjudication Desk -->
+                                    {% if dm_inc.status == 'PENDING' or dm_inc.status == 'INVESTIGATING' %}
+                                        <div class="case-adjudication-pane p-3 p-md-4 rounded border border-warning-subtle">
+                                            <div class="d-flex align-items-center gap-2 mb-3">
+                                                <span class="badge bg-warning text-dark fw-bold px-2 py-1">
+                                                    <i class="bi bi-shield-fill-check me-1"></i> Adjudication Desk
+                                                </span>
+                                                <span class="text-secondary small">Issue official sanction, warning, dismissal, or proctorial escalation</span>
+                                            </div>
+
+                                            <form method="POST" action="{% url 'admin_resolve_dm_report' dm_inc.id %}">
+                                                {% csrf_token %}
+                                                
+                                                <div class="row g-3">
+                                                    <div class="col-md-6">
+                                                        <label class="form-label text-light fw-semibold small">Administrative Determination</label>
+                                                        <select name="decision" class="form-select form-select-sm case-form-control" required>
+                                                            <option value="OFFICIAL_WARNING">Issue Official Administrative Warning (No Strike)</option>
+                                                            <option value="UPHOLD_WITH_STRIKE">Uphold Violation &amp; Apply Strike (Disciplinary Record)</option>
+                                                            <option value="ESCALATE_PROCTORIAL">Forward to Institute Proctorial Board / DSW</option>
+                                                            <option value="DISMISSED_UNFOUNDED">Dismiss as Unfounded / Test Filing</option>
+                                                            <option value="MUTUALLY_RESOLVED">Mutually Resolved Between Parties</option>
+                                                        </select>
+                                                    </div>
+
+                                                    <div class="col-md-6">
+                                                        <label class="form-label text-light fw-semibold small">Outcome Reason Preset</label>
+                                                        <select name="reason_preset" class="form-select form-select-sm case-form-control">
+                                                            <option value="Violation Confirmed">Violation Confirmed - Disciplinary action taken</option>
+                                                            <option value="Official Warning Logged">Official Warning Logged in Student Record</option>
+                                                            <option value="Forwarded to Institute Proctorial Board">Forwarded to Institute Proctorial Board for Formal Hearing</option>
+                                                            <option value="No Violation Identified">No Policy Violation Identified from Chat Evidence</option>
+                                                            <option value="Test / Simulation Report">Filing Identified as Test / Mutual Simulation</option>
+                                                        </select>
+                                                    </div>
+
+                                                    <!-- Isolated Bootstrap Switch Wrapper (Rule 6 compliant) -->
+                                                    <div class="col-12">
+                                                        <div class="p-2 rounded bg-black bg-opacity-30 border border-secondary">
+                                                            <div class="form-check form-switch mb-0">
+                                                                <input class="form-check-input" type="checkbox" role="switch" name="apply_strike" value="1" id="strikeCheckDm-{{ dm_inc.id }}">
+                                                                <label class="form-check-label text-danger fw-semibold ms-2" for="strikeCheckDm-{{ dm_inc.id }}">
+                                                                    Apply formal platform strike (+1 behavior report counter to {{ dm_inc.reported_user.enrollment_number }})
+                                                                </label>
+                                                            </div>
+                                                            <div class="text-secondary small ms-4 mt-1">
+                                                                Requires explicit confirmation. Privileges are never restricted automatically.
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="col-12">
+                                                        <label class="form-label text-light fw-semibold small">Custom Adjudication Remarks &amp; Notice to Reporter</label>
+                                                        <textarea name="custom_remarks" class="form-control form-control-sm case-form-control" rows="3" placeholder="Provide specific disciplinary findings or message to the reporting student. Included in reporter's notification email and archived in safety audit log..."></textarea>
+                                                    </div>
+
+                                                    <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2">
+                                                        <button type="submit" class="btn btn-warning btn-sm text-dark fw-bold px-3 py-2">
+                                                            <i class="bi bi-shield-fill-check me-1"></i> Submit Decision &amp; Notify Reporter
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-2"
+                                                                data-bs-toggle="collapse" data-bs-target="#collapseCase-dm-{{ dm_inc.id }}">
+                                                            Close Dossier
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    {% else %}
+                                        <!-- Case Already Resolved Ledger Card -->
+                                        <div class="p-3 rounded border border-success-subtle bg-success bg-opacity-10 mb-2">
+                                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold">
+                                                    <i class="bi bi-check-circle-fill me-1"></i> Adjudication Complete &bull; Status: {{ dm_inc.get_status_display }}
+                                                </span>
+                                                <span class="text-secondary small">Last Updated: {{ dm_inc.updated_at|date:"M j, Y &bull; H:i" }} IST</span>
+                                            </div>
+                                            {% if dm_inc.admin_notes %}
+                                                <div class="text-secondary small mb-1">Archived Ledger Record:</div>
+                                                <div class="p-2 rounded bg-black bg-opacity-50 border border-secondary font-monospace small text-white-50">
+                                                    {{ dm_inc.admin_notes }}
+                                                </div>
+                                            {% endif %}
+                                        </div>
+                                    {% endif %}
                                 </div>
                             </div>
                         {% endfor %}
-                    </tbody>
-                </table>
+                    </div>
+                {% else %}
+                    <div class="glass p-4 text-center text-secondary small border border-secondary border-opacity-25">
+                        <i class="bi bi-chat-heart text-success fs-3 d-block mb-2"></i>
+                        No direct message misconduct reports on file. Direct message communication channels are healthy.
+                    </div>
+                {% endif %}
+            </div>
+
+            <!-- SECTION 2: IN-RIDE MISCONDUCT ESCALATIONS -->
+            <div class="safety-subsystem-block mb-4" id="safety-block-ride">
+                <div class="d-flex align-items-center justify-content-between mb-3">
+                    <h5 class="fw-bold text-white mb-0">
+                        <i class="bi bi-car-front-fill text-danger me-2"></i> In-Ride Incident Escalations &amp; Evidence (Institute Escalation Queue)
+                        <span class="badge bg-dark border border-secondary text-secondary ms-2 fs-6 fw-normal">{{ incident_reports|length }}</span>
+                    </h5>
+                    <span class="text-secondary small d-none d-md-inline">Safety disputes &amp; driver/passenger conduct issues during shared transit</span>
+                </div>
+
+                {% if incident_reports %}
+                    <div class="safety-cards-container">
+                        {% for inc in incident_reports %}
+                            <div class="safety-case-card glass p-3 p-md-4 mb-3 border border-secondary border-opacity-25 safety-case-item"
+                                 data-case-type="ride"
+                                 data-is-pending="{% if inc.status == 'ESCALATED' %}true{% else %}false{% endif %}"
+                                 id="safety-card-ride-{{ inc.id }}">
+
+                                <!-- Case Header / Summary Bar -->
+                                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 pb-3 border-bottom border-secondary border-opacity-25">
+                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                        <span class="badge bg-dark border border-secondary font-monospace px-2 py-1 fs-6">
+                                            #{{ inc.reference_id }}
+                                        </span>
+                                        <span class="badge bg-info-subtle text-info border border-info-subtle px-2 py-1">
+                                            <i class="bi bi-car-front-fill me-1"></i> Ride #{{ inc.ride.id }}
+                                        </span>
+                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                                            {{ inc.get_category_display }}
+                                        </span>
+                                        {% if inc.status == 'ESCALATED' %}
+                                            <span class="badge bg-warning text-dark fw-bold px-2 py-1">
+                                                <i class="bi bi-exclamation-triangle-fill me-1"></i> Pending Review
+                                            </span>
+                                        {% elif inc.status == 'ACTION_TAKEN' %}
+                                            <span class="badge bg-danger text-white fw-bold px-2 py-1">
+                                                <i class="bi bi-shield-slash-fill me-1"></i> Strike Applied
+                                            </span>
+                                        {% elif inc.status == 'WARNING_ISSUED' %}
+                                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1">
+                                                <i class="bi bi-exclamation-circle me-1"></i> Warning Issued
+                                            </span>
+                                        {% elif inc.status == 'FORWARDED' %}
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1">
+                                                <i class="bi bi-arrow-up-right-circle me-1"></i> Proctorial Board
+                                            </span>
+                                        {% elif inc.status == 'RESOLVED' %}
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                                                <i class="bi bi-check-circle-fill me-1"></i> Inquiry Resolved
+                                            </span>
+                                        {% elif inc.status == 'DISMISSED' %}
+                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle px-2 py-1">
+                                                <i class="bi bi-x-circle me-1"></i> Dismissed
+                                            </span>
+                                        {% else %}
+                                            <span class="badge bg-secondary px-2 py-1">{{ inc.get_status_display }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="d-flex align-items-center justify-content-between justify-content-md-end gap-2">
+                                        <span class="text-secondary small">
+                                            <i class="bi bi-clock me-1"></i>{{ inc.created_at|date:"M j, Y &bull; H:i" }} IST
+                                        </span>
+                                        <button class="btn btn-sm btn-outline-warning fw-semibold px-2 py-1"
+                                                type="button"
+                                                data-bs-toggle="collapse"
+                                                data-bs-target="#collapseCase-ride-{{ inc.id }}"
+                                                aria-expanded="{% if inc.status == 'ESCALATED' %}true{% else %}false{% endif %}"
+                                                aria-controls="collapseCase-ride-{{ inc.id }}">
+                                            <span class="collapse-label-toggle">
+                                                {% if inc.status == 'ESCALATED' %}
+                                                    <i class="bi bi-chevron-up me-1"></i> Close Dossier
+                                                {% else %}
+                                                    <i class="bi bi-chevron-down me-1"></i> Review Dossier
+                                                {% endif %}
+                                            </span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Collapsible Dossier & Adjudication Workspace -->
+                                <div class="collapse {% if inc.status == 'ESCALATED' %}show{% endif %} pt-3" id="collapseCase-ride-{{ inc.id }}">
+                                    <!-- Ride & Parties Profile Strip -->
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-12">
+                                            <div class="case-party-box p-2.5 rounded border border-info-subtle d-flex flex-wrap align-items-center justify-content-between gap-2 small">
+                                                <div>
+                                                    <span class="text-info fw-semibold"><i class="bi bi-geo-alt-fill me-1"></i> Route:</span>
+                                                    <strong class="text-white">{{ inc.ride.route_display|default:"Transit Route" }}</strong>
+                                                </div>
+                                                <div>
+                                                    <span class="text-secondary">Departure:</span>
+                                                    <code class="text-white">{{ inc.ride.departure_time|date:"M j, Y H:i" }}</code>
+                                                </div>
+                                                <div>
+                                                    <span class="text-secondary">Ride Creator:</span>
+                                                    <span class="text-white">{{ inc.ride.creator.enrollment_number }}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <div class="case-party-box p-3 rounded border">
+                                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                                    <span class="badge bg-secondary-subtle text-secondary small fw-semibold">
+                                                        <i class="bi bi-person-fill me-1"></i> Complainant (Reporting Passenger)
+                                                    </span>
+                                                    <code>{{ inc.reporter.enrollment_number }}</code>
+                                                </div>
+                                                <div class="fw-bold text-white fs-6">{{ inc.reporter.get_full_name|default:inc.reporter.username }}</div>
+                                                <div class="text-secondary small mb-2">
+                                                    {{ inc.reporter.degree|default:"Student" }} &bull; {{ inc.reporter.branch|default:"NIT Srinagar" }}
+                                                </div>
+                                                <div class="d-flex flex-wrap gap-2 small">
+                                                    {% if inc.reporter.phone_number %}
+                                                        <a href="tel:{{ inc.reporter.phone_number }}" class="text-decoration-none text-info">
+                                                            <i class="bi bi-telephone me-1"></i>{{ inc.reporter.phone_number }}
+                                                        </a>
+                                                    {% endif %}
+                                                    {% if inc.reporter.email %}
+                                                        <a href="mailto:{{ inc.reporter.email }}" class="text-decoration-none text-secondary">
+                                                            <i class="bi bi-envelope me-1"></i>{{ inc.reporter.email }}
+                                                        </a>
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="col-md-6">
+                                            <div class="case-party-box p-3 rounded border border-danger-subtle">
+                                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                                    <span class="badge bg-danger-subtle text-danger small fw-semibold">
+                                                        <i class="bi bi-shield-exclamation me-1"></i> Subject (Reported Party)
+                                                    </span>
+                                                    {% if inc.reported_user %}
+                                                        <code class="text-danger fw-bold">{{ inc.reported_user.enrollment_number }}</code>
+                                                    {% else %}
+                                                        <span class="badge bg-secondary">Entire Ride Group</span>
+                                                    {% endif %}
+                                                </div>
+                                                {% if inc.reported_user %}
+                                                    <div class="fw-bold text-white fs-6">{{ inc.reported_user.get_full_name|default:inc.reported_user.username }}</div>
+                                                    <div class="text-secondary small mb-2">
+                                                        {{ inc.reported_user.degree|default:"Student" }} &bull; {{ inc.reported_user.branch|default:"NIT Srinagar" }}
+                                                    </div>
+                                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small">
+                                                        <div class="d-flex flex-wrap gap-2">
+                                                            {% if inc.reported_user.phone_number %}
+                                                                <a href="tel:{{ inc.reported_user.phone_number }}" class="text-decoration-none text-info">
+                                                                    <i class="bi bi-telephone me-1"></i>{{ inc.reported_user.phone_number }}
+                                                                </a>
+                                                            {% endif %}
+                                                            {% if inc.reported_user.email %}
+                                                                <a href="mailto:{{ inc.reported_user.email }}" class="text-decoration-none text-secondary">
+                                                                    <i class="bi bi-envelope me-1"></i>{{ inc.reported_user.email }}
+                                                                </a>
+                                                            {% endif %}
+                                                        </div>
+                                                        <span class="badge {% if inc.reported_user.behavior_reports > 0 %}bg-danger text-white{% else %}bg-secondary-subtle text-secondary{% endif %}">
+                                                            <i class="bi bi-shield-slash me-1"></i> {{ inc.reported_user.behavior_reports|default:0 }} prior strikes
+                                                        </span>
+                                                    </div>
+                                                {% else %}
+                                                    <div class="text-secondary small">General group filing regarding shared transit conduct.</div>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Evidence Section -->
+                                    <div class="mb-3">
+                                        <h6 class="fw-bold text-light mb-2">
+                                            <i class="bi bi-file-earmark-text me-1 text-warning"></i> Incident Statement
+                                        </h6>
+                                        <div class="case-statement-box p-3 border mb-3">
+                                            <div class="text-white-50 small mb-1 fst-italic">Submitted narrative:</div>
+                                            <div class="text-light" style="font-size: 0.92rem; line-height: 1.6;">
+                                                {{ inc.statement|default:"(No written narrative submitted)"|linebreaksbr }}
+                                            </div>
+                                        </div>
+
+                                        <!-- Attached In-Ride Chat Log -->
+                                        <div class="mb-3">
+                                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                                <h6 class="fw-bold text-light mb-0">
+                                                    <i class="bi bi-chat-left-text me-1 text-success"></i> Attached In-Ride Coordination Chat Log
+                                                </h6>
+                                                {% if inc.include_chat_log and inc.chat_transcript %}
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <span class="badge bg-success-subtle text-success border border-success-subtle small">
+                                                            <i class="bi bi-check2-all me-1"></i> In-Ride Chat Attached
+                                                        </span>
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2"
+                                                                onclick="navigator.clipboard.writeText(document.getElementById('transcript-ride-{{ inc.id }}').innerText); this.innerHTML='<i class=\'bi bi-check2\'></i> Copied'; setTimeout(() => this.innerHTML='<i class=\'bi bi-clipboard\'></i> Copy', 2000);">
+                                                            <i class="bi bi-clipboard me-1"></i> Copy
+                                                        </button>
+                                                    </div>
+                                                {% endif %}
+                                            </div>
+
+                                            {% if inc.include_chat_log and inc.chat_transcript %}
+                                                <pre id="transcript-ride-{{ inc.id }}" class="case-pre-transcript p-3 small mb-0" style="max-height: 280px; overflow-y: auto;">{{ inc.chat_transcript }}</pre>
+                                            {% else %}
+                                                <div class="p-3 text-center text-secondary bg-dark bg-opacity-40 rounded border border-secondary small">
+                                                    <i class="bi bi-chat-slash text-secondary fs-5 d-block mb-1"></i>
+                                                    No in-ride chat transcript was shared with this filing.
+                                                </div>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+
+                                    <!-- Adjudication Desk -->
+                                    {% if inc.status == 'ESCALATED' %}
+                                        <div class="case-adjudication-pane p-3 p-md-4 rounded border border-warning-subtle">
+                                            <div class="d-flex align-items-center gap-2 mb-3">
+                                                <span class="badge bg-warning text-dark fw-bold px-2 py-1">
+                                                    <i class="bi bi-shield-fill-check me-1"></i> Adjudication Desk
+                                                </span>
+                                                <span class="text-secondary small">Issue official sanction, warning, dismissal, or proctorial escalation</span>
+                                            </div>
+
+                                            <form method="POST" action="{% url 'resolve_incident_report' inc.id %}">
+                                                {% csrf_token %}
+                                                
+                                                <div class="row g-3">
+                                                    <div class="col-md-6">
+                                                        <label class="form-label text-light fw-semibold small">Administrative Determination</label>
+                                                        <select name="decision" class="form-select form-select-sm case-form-control" required>
+                                                            <option value="OFFICIAL_WARNING">Issue Official Warning (No Strike)</option>
+                                                            <option value="UPHOLD_WITH_STRIKE">Uphold Violation &amp; Apply Strike (Disciplinary Record)</option>
+                                                            <option value="ESCALATE_PROCTORIAL">Forward to Institute Proctorial Board / DSW</option>
+                                                            <option value="DISMISSED_UNFOUNDED">Dismiss as Unfounded / Test Filing</option>
+                                                            <option value="MUTUALLY_RESOLVED">Mutually Resolved Between Parties</option>
+                                                        </select>
+                                                    </div>
+
+                                                    <div class="col-md-6">
+                                                        <label class="form-label text-light fw-semibold small">Outcome Reason Preset</label>
+                                                        <select name="reason_preset" class="form-select form-select-sm case-form-control">
+                                                            <option value="Violation Confirmed">Violation Confirmed - Disciplinary action taken</option>
+                                                            <option value="Official Warning Logged">Official Warning Logged in Student Record</option>
+                                                            <option value="Forwarded to Institute Proctorial Board">Forwarded to Institute Proctorial Board for Formal Hearing</option>
+                                                            <option value="No Violation Identified">No Policy Violation Identified</option>
+                                                            <option value="Test / Simulation Report">Filing Identified as Test / Mutual Simulation</option>
+                                                        </select>
+                                                    </div>
+
+                                                    <!-- Isolated Bootstrap Switch Wrapper (Rule 6 compliant) -->
+                                                    <div class="col-12">
+                                                        <div class="p-2 rounded bg-black bg-opacity-30 border border-secondary">
+                                                            <div class="form-check form-switch mb-0">
+                                                                <input class="form-check-input" type="checkbox" role="switch" name="apply_strike" value="1" id="strikeCheckRide-{{ inc.id }}" {% if not inc.reported_user %}disabled{% endif %}>
+                                                                <label class="form-check-label text-danger fw-semibold ms-2" for="strikeCheckRide-{{ inc.id }}">
+                                                                    {% if inc.reported_user %}
+                                                                        Apply formal platform strike (+1 behavior report counter to {{ inc.reported_user.enrollment_number }})
+                                                                    {% else %}
+                                                                        Apply formal strike (Disabled: General Ride filing without specific reported student)
+                                                                    {% endif %}
+                                                                </label>
+                                                            </div>
+                                                            <div class="text-secondary small ms-4 mt-1">
+                                                                Requires explicit confirmation. Privileges are never restricted automatically.
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="col-12">
+                                                        <label class="form-label text-light fw-semibold small">Custom Adjudication Remarks &amp; Notice to Reporter</label>
+                                                        <textarea name="custom_remarks" class="form-control form-control-sm case-form-control" rows="3" placeholder="Provide specific disciplinary findings or message to the reporting passenger. Dispatched in reporter's notification email and archived in safety audit log..."></textarea>
+                                                    </div>
+
+                                                    <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2">
+                                                        <button type="submit" class="btn btn-warning btn-sm text-dark fw-bold px-3 py-2">
+                                                            <i class="bi bi-shield-fill-check me-1"></i> Submit Decision &amp; Notify Reporter
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-secondary btn-sm px-3 py-2"
+                                                                data-bs-toggle="collapse" data-bs-target="#collapseCase-ride-{{ inc.id }}">
+                                                            Close Dossier
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    {% else %}
+                                        <!-- Case Already Resolved Ledger Card -->
+                                        <div class="p-3 rounded border border-success-subtle bg-success bg-opacity-10 mb-2">
+                                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle fw-semibold">
+                                                    <i class="bi bi-check-circle-fill me-1"></i> Adjudication Complete &bull; Status: {{ inc.get_status_display }}
+                                                </span>
+                                                <span class="text-secondary small">
+                                                    Resolved by {{ inc.resolved_by.enrollment_number|default:"System Admin" }} on {{ inc.resolved_at|date:"M j, Y &bull; H:i" }} IST
+                                                </span>
+                                            </div>
+                                            {% if inc.strike_applied %}
+                                                <div class="mb-2">
+                                                    <span class="badge bg-danger text-white">
+                                                        <i class="bi bi-shield-slash-fill me-1"></i> Formal Disciplinary Strike Recorded Against {{ inc.reported_user.enrollment_number }}
+                                                    </span>
+                                                </div>
+                                            {% endif %}
+                                            {% if inc.admin_reason %}
+                                                <div class="text-secondary small mb-1">Archived Outcome Reason:</div>
+                                                <div class="p-2 rounded bg-black bg-opacity-50 border border-secondary font-monospace small text-white-50">
+                                                    {{ inc.admin_reason }}
+                                                </div>
+                                            {% endif %}
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="glass p-4 text-center text-secondary small border border-secondary border-opacity-25">
+                        <i class="bi bi-shield-check text-success fs-3 d-block mb-2"></i>
+                        No in-ride misconduct escalations on file. Transit routes and co-travel groups are operating cleanly.
+                    </div>
+                {% endif %}
+            </div>
+
+        </div>
+
+        <!-- ============================================================ -->
+        <!-- TAB 3: BUG REPORTS & FEEDBACK                                -->
+        <!-- ============================================================ -->
+        <div class="tab-pane fade {% if active_tab == 'feedback' %}show active{% endif %}" id="tab-pane-feedback" role="tabpanel" aria-labelledby="tab-btn-feedback">
+
+    <div class="glass p-4 mb-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3 pb-3 border-bottom border-secondary border-opacity-25">
+            <div>
+                <span class="badge bg-warning-subtle text-warning border border-warning-subtle px-2 py-1 small fw-semibold mb-1">
+                    <i class="bi bi-bug-fill me-1"></i> Quality &amp; Incident Desk
+                </span>
+                <h5 class="fw-bold text-white mb-0">Platform Feedback &amp; Bug Tracking Queue</h5>
+                <p class="text-secondary small mb-0">
+                    Community bug reports, UX glitches, feature requests, and new module proposals. All items remain accessible on this desk.
+                </p>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-danger px-2.5 py-1.5">{{ open_feedback_count }} Open</span>
+                <span class="badge bg-info text-dark px-2.5 py-1.5">{{ in_review_feedback_count }} In Review</span>
+                <span class="badge bg-success px-2.5 py-1.5">{{ resolved_feedback_count }} Resolved</span>
+            </div>
+        </div>
+
+        {% if feedback_entries %}
+            <div class="d-flex flex-column gap-3">
+                {% for fb in feedback_entries %}
+                    <div class="p-3 rounded border border-secondary bg-dark bg-opacity-60 shadow-sm">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2 flex-wrap">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="badge {% if fb.feedback_type == 'BUG' %}bg-danger{% elif fb.feedback_type == 'PROPOSAL' %}bg-warning-subtle text-warning{% elif fb.feedback_type == 'FEATURE' %}bg-info-subtle text-info{% else %}bg-secondary-subtle text-secondary{% endif %}">
+                                    {{ fb.get_feedback_type_display }}
+                                </span>
+                                <span class="badge bg-secondary-subtle text-light border border-secondary">
+                                    {{ fb.get_module_category_display|default:"General" }}
+                                </span>
+                                {% if fb.is_private %}
+                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                        <i class="bi bi-shield-lock-fill me-1"></i>Confidential / Staff Only
+                                    </span>
+                                {% endif %}
+                                <span class="text-secondary small">&bull; #{{ fb.id }}</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="text-secondary small">{{ fb.created_at|date:"M j, Y at H:i" }} IST</span>
+                                <span class="badge {% if fb.status == 'RESOLVED' %}bg-success text-white{% elif fb.status == 'IN_REVIEW' %}bg-info text-dark fw-bold{% else %}bg-warning text-dark fw-bold{% endif %}">
+                                    {{ fb.get_status_display }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <h6 class="fw-bold text-white mb-1">{{ fb.title }}</h6>
+                        <p class="text-white-50 small mb-2" style="white-space: pre-wrap;">{{ fb.description }}</p>
+
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top border-secondary border-opacity-25 small">
+                            <div class="text-secondary">
+                                Submitter: <strong>{% if fb.submitter_name %}{{ fb.submitter_name }}{% elif fb.user %}{{ fb.user.get_full_name|default:fb.user.enrollment_number }}{% elif fb.reported_by %}{{ fb.reported_by.get_full_name|default:fb.reported_by.enrollment_number }}{% else %}Anonymous Student{% endif %}</strong>
+                                {% if fb.reported_by %}(<code>{{ fb.reported_by.enrollment_number }}</code>){% endif %}
+                                {% if fb.submitter_contact %}&bull; Contact: <code>{{ fb.submitter_contact }}</code>{% endif %}
+                            </div>
+
+                            <div class="d-flex align-items-center gap-2">
+                                {% if fb.attachment %}
+                                    {% if fb.is_image_attachment %}
+                                        <a href="{{ fb.attachment.url }}" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm py-0.5 px-2" style="font-size: 0.75rem;">
+                                            <i class="bi bi-image me-1"></i> Attached Image
+                                        </a>
+                                    {% elif fb.is_pdf_attachment %}
+                                        <a href="{{ fb.attachment.url }}" target="_blank" rel="noopener" class="btn btn-outline-danger btn-sm py-0.5 px-2" style="font-size: 0.75rem;">
+                                            <i class="bi bi-file-earmark-pdf me-1"></i> Attached PDF
+                                        </a>
+                                    {% else %}
+                                        <a href="{{ fb.attachment.url }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm py-0.5 px-2" style="font-size: 0.75rem;">
+                                            <i class="bi bi-paperclip me-1"></i> Attachment
+                                        </a>
+                                    {% endif %}
+                                {% endif %}
+
+                                <!-- Status Transition Form -->
+                                <form method="POST" action="{% url 'admin_update_feedback_status' fb.id %}" class="d-inline-flex align-items-center gap-1.5 m-0">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                    <span class="text-secondary small">Set Status:</span>
+                                    <select name="status" class="form-select form-select-sm bg-dark border-secondary text-white py-0" style="font-size: 0.75rem; width: auto;" onchange="this.form.submit()">
+                                        <option value="OPEN" {% if fb.status == 'OPEN' %}selected{% endif %}>Open</option>
+                                        <option value="IN_REVIEW" {% if fb.status == 'IN_REVIEW' %}selected{% endif %}>In Review</option>
+                                        <option value="RESOLVED" {% if fb.status == 'RESOLVED' %}selected{% endif %}>Resolved</option>
+                                    </select>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
             </div>
         {% else %}
-            <div class="p-4 text-center text-secondary small">
-                <i class="bi bi-shield-check text-success fs-3 d-block mb-2"></i>
-                No misconduct incident reports filed. Campus community transit is operating peacefully.
+            <div class="p-5 text-center text-secondary small">
+                <i class="bi bi-chat-square-text fs-2 d-block mb-2 text-info"></i>
+                No community bug reports or feedback tickets submitted yet.
             </div>
         {% endif %}
     </div>
+        </div>
+
+        <!-- ============================================================ -->
+        <!-- TAB 4: STUDENT ACCOUNTS & VERIFICATIONS                      -->
+        <!-- ============================================================ -->
+        <div class="tab-pane fade {% if active_tab == 'accounts' %}show active{% endif %}" id="tab-pane-accounts" role="tabpanel" aria-labelledby="tab-btn-accounts">
 
     <!-- In-Person Physical Verification Desk Queue -->
     <div class="glass p-4 mb-4 border-warning-subtle">
@@ -603,6 +1470,16 @@
                                                     <i class="bi bi-x-circle me-1"></i> Reject Request (No Valid ID Presented)
                                                 </button>
                                             </form>
+
+                                            <!-- Action Form: Acknowledge & Close Out-of-Band -->
+                                            <form action="{% url 'admin_resolve_physical_verification' pvr.id %}" method="POST" class="mt-2">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="action" value="verify_dismiss_or_sync">
+                                                <input type="hidden" name="notes" value="Already verified &amp; resolved out-of-band / administrative desk synchronization.">
+                                                <button type="submit" class="btn btn-outline-secondary btn-sm w-100">
+                                                    <i class="bi bi-check2-all me-1"></i> Acknowledge &amp; Close (Already Resolved Out-of-Band)
+                                                </button>
+                                            </form>
                                         </div>
                                     </div>
                                 </div>
@@ -620,30 +1497,35 @@
     </div>
 
     <!-- Student Identity & Security Operations Directory -->
-    <div class="glass p-4 mb-4 border-secondary">
+    <div class="glass p-4 mb-4 border-info-subtle">
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
             <div>
                 <span class="badge bg-info-subtle text-info border border-info-subtle px-2 py-1 small fw-semibold mb-1">
-                    <i class="bi bi-people-fill me-1"></i> Identity &amp; Lifecycle Operations
+                    <i class="bi bi-people-fill me-1"></i> Student Registry
                 </span>
-                <h5 class="fw-bold text-white mb-0">Student Directory &amp; Security Administration</h5>
+                <h5 class="fw-bold text-white mb-0">Student Identity &amp; Security Directory</h5>
                 <p class="text-secondary small mb-0">
-                    Administratively update student phone numbers, reset passwords, or close/soft-delete accounts while retaining historical trip logs.
+                    Staff &amp; superuser ledger for account recovery, manual verification status inspection, phone updates, and sanctions.
                 </p>
             </div>
-            <span class="badge bg-dark border border-secondary text-secondary">{{ student_accounts|length }} Accounts Displayed</span>
+            <a href="{% url 'export_users_csv' %}" class="btn btn-outline-info btn-sm">
+                <i class="bi bi-file-earmark-spreadsheet me-1"></i> Export Users (CSV)
+            </a>
         </div>
 
-        <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+        <div class="table-responsive" style="max-height: 480px; overflow-y: auto;">
             <table class="table table-dark table-sm table-hover align-middle mb-0" style="font-size: 0.85rem;">
-                <thead class="sticky-top bg-dark">
+                <thead>
                     <tr class="text-secondary">
                         <th>Enrollment</th>
-                        <th>Name</th>
-                        <th>Branch</th>
+                        <th>Student Name</th>
                         <th>Phone</th>
-                        <th>Role / Status</th>
-                        <th class="text-end">Administrative Actions</th>
+                        <th>Degree / Branch</th>
+                        <th>Verified</th>
+                        <th>Role</th>
+                        <th>Rides Done</th>
+                        <th>Strikes</th>
+                        <th class="text-end">Manage</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -651,26 +1533,43 @@
                         <tr>
                             <td class="fw-bold text-white"><code>{{ student.enrollment_number }}</code></td>
                             <td>{{ student.display_name }}</td>
-                            <td>{{ student.branch|default:"-" }} ({{ student.joining_year|default:"-" }})</td>
-                            <td><code>{{ student.phone_number }}</code></td>
+                            <td class="font-monospace text-secondary">{{ student.phone_number }}</td>
+                            <td>{{ student.degree|default:"-" }} &bull; {{ student.branch|default:"-" }}</td>
+                            <td>
+                                {% if student.verified %}
+                                    <span class="badge bg-success-subtle text-success">Verified</span>
+                                {% else %}
+                                    <span class="badge bg-warning-subtle text-warning">Pending</span>
+                                {% endif %}
+                            </td>
                             <td>
                                 {% if student.is_superuser %}
-                                    <span class="badge bg-danger-subtle text-danger">Superuser</span>
-                                {% elif student.is_debug_account %}
-                                    <span class="badge bg-warning-subtle text-warning">Debug (20XX)</span>
+                                    <span class="badge bg-danger">Superuser</span>
+                                {% elif student.is_staff %}
+                                    <span class="badge bg-primary">Staff</span>
                                 {% else %}
-                                    <span class="badge bg-success-subtle text-success">Student</span>
+                                    <span class="badge bg-secondary">Student</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ student.rides_completed }}</td>
+                            <td>
+                                {% if student.behavior_reports > 0 %}
+                                    <span class="badge bg-danger">{{ student.behavior_reports }}</span>
+                                {% else %}
+                                    <span class="text-secondary">0</span>
                                 {% endif %}
                             </td>
                             <td class="text-end">
-                                <div class="btn-group btn-group-sm">
-                                    <button type="button" class="btn btn-outline-info py-0 px-2" data-bs-toggle="modal" data-bs-target="#phoneModal-{{ student.id }}" title="Change Phone">
-                                        <i class="bi bi-phone"></i>
+                                <div class="d-inline-flex gap-1">
+                                    <button type="button" class="btn btn-outline-info btn-sm py-0 px-2"
+                                            data-bs-toggle="modal" data-bs-target="#phoneModal-{{ student.id }}" title="Update Phone Number">
+                                        <i class="bi bi-telephone"></i>
                                     </button>
-                                    {% if user.is_superuser and student != user %}
-                                        <form action="{% url 'admin_delete_account' student.id %}" method="POST" class="d-inline" onsubmit="return confirm('Close and soft-delete account for {{ student.enrollment_number }}? Past logs and reviews will be retained.');">
+                                    {% if user.is_superuser and not student.is_superuser %}
+                                        <form method="POST" action="{% url 'admin_delete_account' student.id %}" class="d-inline"
+                                              onsubmit="return confirm('Permanent action: Delete account {{ student.enrollment_number }}?');">
                                             {% csrf_token %}
-                                            <button type="submit" class="btn btn-outline-danger py-0 px-2" title="Close / Soft-Delete Account">
+                                            <button type="submit" class="btn btn-outline-danger btn-sm py-0 px-2" title="Delete Account">
                                                 <i class="bi bi-trash"></i>
                                             </button>
                                         </form>
@@ -678,14 +1577,14 @@
                                 </div>
 
                                 <!-- Change Phone Modal -->
-                                <div class="modal fade text-start" id="phoneModal-{{ student.id }}" tabindex="-1" aria-hidden="true">
-                                    <div class="modal-dialog modal-dialog-centered modal-sm">
-                                        <div class="modal-content glass border-secondary text-white">
+                                <div class="modal fade" id="phoneModal-{{ student.id }}" tabindex="-1" aria-hidden="true">
+                                    <div class="modal-dialog modal-dialog-centered">
+                                        <div class="modal-content glass border-info-subtle text-white">
                                             <div class="modal-header border-secondary">
-                                                <h6 class="modal-title fw-bold text-info">Update Phone &bull; {{ student.enrollment_number }}</h6>
+                                                <h5 class="modal-title fw-bold text-info">Update Phone &bull; {{ student.enrollment_number }}</h5>
                                                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
                                             </div>
-                                            <form action="{% url 'admin_update_phone' student.id %}" method="POST">
+                                            <form method="POST" action="{% url 'admin_update_phone' student.id %}">
                                                 {% csrf_token %}
                                                 <div class="modal-body small">
                                                     <label class="form-label text-secondary">Verified Phone Number</label>
@@ -706,124 +1605,198 @@
             </table>
         </div>
     </div>
+        </div>
 
-    <!-- Community Feedback & Operational Audit Trail Row -->
-    <div class="row g-4">
-        <!-- Community Feedback Queue -->
-        <div class="col-lg-6">
-            <div class="glass p-4 h-100">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h5 class="fw-bold mb-0">Community Feedback &amp; Bug Tracker</h5>
-                    <span class="badge bg-dark border border-secondary text-secondary">{{ feedback_count }} Submissions</span>
+        <!-- ============================================================ -->
+        <!-- TAB 5: PLATFORM GOVERNANCE                                   -->
+        <!-- ============================================================ -->
+        <div class="tab-pane fade {% if active_tab == 'governance' %}show active{% endif %}" id="tab-pane-governance" role="tabpanel" aria-labelledby="tab-btn-governance">
+
+    <!-- Platform Governance Row: Proctorial Routing, Light Mode Penance & Account Recovery Tools -->
+    <div class="row g-4 mb-4">
+        <!-- Panel 1: Proctorial Escalation Routing -->
+        <div class="col-lg-4">
+            <div class="glass p-4 h-100 border-danger-subtle d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-2 pb-2 border-bottom border-secondary border-opacity-25">
+                        <i class="bi bi-envelope-at-fill text-danger fs-5"></i>
+                        <h6 class="mb-0 text-uppercase fw-bold text-white small" style="letter-spacing: 0.05em;">Proctorial Board Routing</h6>
+                    </div>
+                    <p class="text-secondary small mb-3">
+                        Configures recipient addresses for formal disciplinary incident dossiers and misconduct escalations.
+                    </p>
+                    <form method="POST" action="{% url 'update_proctorial_routing' %}">
+                        {% csrf_token %}
+                        <div class="mb-2">
+                            <label class="form-label text-light small fw-semibold">Primary To Address</label>
+                            <input type="email" name="proctorial_routing_to" value="{{ proctorial_routing_to }}" class="form-control form-control-sm bg-dark border-secondary text-light font-monospace" placeholder="asaiyed_2024bcse065@nitsri.ac.in" required>
+                            <div class="form-text text-secondary small" style="font-size: 0.7rem;">Primary recipient inbox (Proctor / DSW)</div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label text-light small fw-semibold">CC Recipients (Comma-separated)</label>
+                            <input type="text" name="proctorial_routing_cc" value="{{ proctorial_routing_cc }}" class="form-control form-control-sm bg-dark border-secondary text-light font-monospace" placeholder="dsw@nitsri.ac.in, security@nitsri.ac.in">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-light small fw-semibold">BCC Recipients (Comma-separated)</label>
+                            <input type="text" name="proctorial_routing_bcc" value="{{ proctorial_routing_bcc }}" class="form-control form-control-sm bg-dark border-secondary text-light font-monospace" placeholder="audit-archive@nitsri.ac.in">
+                        </div>
+                        <button type="submit" class="btn btn-outline-danger btn-sm w-100">
+                            <i class="bi bi-save me-1"></i> Update Escalation Routing
+                        </button>
+                    </form>
                 </div>
-                <p class="text-secondary small mb-3">
-                    Direct bug reports, feature requests, and new service proposals submitted by students.
-                </p>
-
-                {% if feedback_entries %}
-                    <div class="d-flex flex-column gap-2" style="max-height: 380px; overflow-y: auto;">
-                        {% for fb in feedback_entries %}
-                            <div class="p-3 rounded border border-secondary bg-dark bg-opacity-50">
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <span class="badge {% if fb.feedback_type == 'BUG' %}bg-danger{% elif fb.feedback_type == 'PROPOSAL' %}bg-warning-subtle text-warning{% else %}bg-info-subtle text-info{% endif %} small">
-                                        {{ fb.get_feedback_type_display }}
-                                    </span>
-                                    <div class="d-flex align-items-center gap-2">
-                                        <span class="badge {% if fb.status == 'RESOLVED' %}bg-success-subtle text-success{% elif fb.status == 'IN_REVIEW' %}bg-info-subtle text-info{% else %}bg-secondary-subtle text-secondary{% endif %} small">
-                                            {{ fb.get_status_display }}
-                                        </span>
-                                        <span class="text-secondary small">{{ fb.created_at|date:"M j, H:i" }}</span>
-                                    </div>
-                                </div>
-                                <h6 class="fw-bold text-white mb-1">{{ fb.title }}</h6>
-                                <p class="text-white-50 small mb-2">{{ fb.description }}</p>
-                                <div class="text-secondary small" style="font-size: 0.75rem;">
-                                    By: <strong>{{ fb.submitter_name }}</strong> ({{ fb.submitter_contact|default:"No contact" }})
-                                </div>
-                                {% if fb.status != 'RESOLVED' %}
-                                    <form method="POST" action="{% url 'admin_complete_feedback' fb.id %}" class="mt-2 text-end">
-                                        {% csrf_token %}
-                                        <button type="submit" class="btn btn-sm btn-outline-success">
-                                            <i class="bi bi-check2-circle me-1"></i> Mark complete
-                                        </button>
-                                    </form>
-                                {% endif %}
-                            </div>
-                        {% endfor %}
-                    </div>
-                {% else %}
-                    <div class="p-4 text-center text-secondary small">
-                        <i class="bi bi-chat-square-text fs-3 d-block mb-2 text-info"></i>
-                        No student feedback tickets submitted yet.
-                    </div>
-                {% endif %}
             </div>
         </div>
 
-        <!-- Operational Audit Trail -->
-        <div class="col-lg-6">
-            <div class="glass p-4 h-100 d-flex flex-column justify-content-between">
+        <!-- Panel 2: Light Mode 3-Minute Punishment & Horror Blackout -->
+        <div class="col-lg-4">
+            <div class="glass p-4 h-100 border-warning-subtle d-flex flex-column justify-content-between">
                 <div>
-                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                        <h5 class="fw-bold mb-0 d-flex align-items-center gap-1.5">
-                            <i class="bi bi-journal-text text-info"></i> Operational Audit Trail
-                        </h5>
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-dark border border-secondary text-white-50">Recent 25 Events</span>
-                            <a href="{% url 'operational_audit_trail' %}" class="btn btn-outline-info btn-sm py-0.5 px-2 d-inline-flex align-items-center gap-1" style="font-size: 0.75rem;">
-                                <span>Full Audit Page</span>
-                                <i class="bi bi-arrow-right"></i>
-                            </a>
-                        </div>
+                    <div class="d-flex align-items-center gap-2 mb-2 pb-2 border-bottom border-secondary border-opacity-25">
+                        <i class="bi bi-sun-fill text-warning fs-5"></i>
+                        <h6 class="mb-0 text-uppercase fw-bold text-white small" style="letter-spacing: 0.05em;">Light Mode Penance Protocol</h6>
                     </div>
                     <p class="text-secondary small mb-3">
-                        Immutable log of administrative and system lifecycle events. Data minimized to protect student privacy.
+                        Enforces a 3-minute theme switch lockout when users enter light mode, with 45s blood-red horror blackout flashes.
                     </p>
+                    <form method="POST" action="{% url 'update_light_mode_punishment_settings' %}">
+                        {% csrf_token %}
+                        <!-- Container wrapping switch with isolated inner form-switch -->
+                        <div class="p-3 rounded bg-dark border border-secondary mb-3">
+                            <div class="d-flex align-items-center justify-content-between gap-3">
+                                <div>
+                                    <label class="form-check-label text-light fw-semibold small mb-0 d-block" for="punishmentToggle">
+                                        3-Minute Penance &amp; Horror Blackout Active
+                                    </label>
+                                    <div class="text-secondary small mt-1" style="font-size: 0.72rem;">
+                                        Enabled by default. Locks theme switch and triggers 45s blood-red horror flash messages.
+                                    </div>
+                                </div>
+                                <div class="form-check form-switch m-0 p-0 flex-shrink-0 d-flex align-items-center" style="min-height: auto;">
+                                    <input class="form-check-input m-0" type="checkbox" role="switch" name="punishment_enabled" id="punishmentToggle" value="1" {% if light_punishment_enabled == 'true' %}checked{% endif %} style="cursor: pointer; width: 2.8em; height: 1.4em; float: none !important; margin-left: 0 !important;">
+                                </div>
+                            </div>
+                        </div>
 
-                    {% if audit_events %}
-                        <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
-                            <table class="table table-dark table-sm table-hover align-middle mb-0" style="font-size: 0.8rem;">
-                                <thead>
-                                    <tr class="text-secondary">
-                                        <th>Timestamp (IST)</th>
-                                        <th>Event</th>
-                                        <th>Actor</th>
-                                        <th>Details</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="live-audit-trail-body">
-                                    {% for evt in audit_events %}
-                                        <tr>
-                                            <td class="text-white-50 nowrap">{{ evt.timestamp|date:"M d H:i" }}</td>
-                                            <td>
-                                                <span class="badge bg-secondary small">{{ evt.event_type }}</span>
-                                            </td>
-                                            <td class="fw-semibold text-success">{{ evt.actor_enrollment|default:"System" }}</td>
-                                            <td class="text-secondary text-truncate" style="max-width: 180px;" title="{{ evt.description }}">
-                                                {{ evt.description }}
-                                            </td>
-                                        </tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
+                        <div class="mb-3">
+                            <label class="form-label text-light small fw-semibold">On-Screen Penance Timer Placement</label>
+                            <select name="punishment_placement" class="form-select form-select-sm bg-dark border-secondary text-light">
+                                <option value="bottom_right" {% if light_punishment_placement == 'bottom_right' %}selected{% endif %}>
+                                    Option A: Floating Glass Pill (Bottom-Right)
+                                </option>
+                                <option value="top_navbar" {% if light_punishment_placement == 'top_navbar' %}selected{% endif %}>
+                                    Option B: Compact Pill (Top Navbar)
+                                </option>
+                            </select>
+                            <div class="form-text text-secondary small" style="font-size: 0.7rem;">Configurable placement across client sessions</div>
                         </div>
-                    {% else %}
-                        <div class="p-4 text-center text-secondary small">
-                            <i class="bi bi-clock-history fs-3 d-block mb-2"></i>
-                            Audit trail initialized. Events will populate as actions occur.
-                        </div>
-                    {% endif %}
+
+                        <button type="submit" class="btn btn-outline-warning btn-sm w-100">
+                            <i class="bi bi-sliders me-1"></i> Save Penance Settings
+                        </button>
+                    </form>
                 </div>
-                <div class="pt-3 border-top border-secondary border-opacity-20 mt-3 d-flex justify-content-between align-items-center">
-                    <span class="text-secondary small">Total logged events: <strong class="text-white">{{ total_audit_count }}</strong></span>
-                    <a href="{% url 'operational_audit_trail' %}" class="btn btn-link btn-sm text-info text-decoration-none p-0 d-inline-flex align-items-center gap-1">
-                        <span>Browse complete paginated ledger (25/page)</span>
-                        <i class="bi bi-arrow-right"></i>
-                    </a>
+            </div>
+        </div>
+
+        <!-- Panel 3: In-App User Account Unlock & Password Override -->
+        <div class="col-lg-4">
+            <div class="glass p-4 h-100 border-info-subtle d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex align-items-center gap-2 mb-2 pb-2 border-bottom border-secondary border-opacity-25">
+                        <i class="bi bi-key-fill text-info fs-5"></i>
+                        <h6 class="mb-0 text-uppercase fw-bold text-white small" style="letter-spacing: 0.05em;">In-App Account Unlock &amp; Reset</h6>
+                    </div>
+                    <p class="text-secondary small mb-3">
+                        Administratively unlock student lockouts, clear failed attempt counters, or generate a fresh temporary password.
+                    </p>
+                    <form method="POST" action="{% url 'admin_reset_user_password' %}">
+                        {% csrf_token %}
+                        <div class="mb-2">
+                            <label class="form-label text-light small fw-semibold">Student Enrollment Number</label>
+                            <input type="text" name="enrollment_number" class="form-control form-control-sm bg-dark border-secondary text-light font-monospace" placeholder="e.g. 2024BCSE001" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label text-light small fw-semibold">New Password (Leave blank for auto-generated)</label>
+                            <input type="text" name="new_password" class="form-control form-control-sm bg-dark border-secondary text-light font-monospace" placeholder="Optional custom temporary password">
+                        </div>
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" name="unlock_only" value="1" id="unlockOnlyCheck">
+                            <label class="form-check-label text-secondary small" for="unlockOnlyCheck">
+                                Unlock account &amp; clear lockout counters only (keep existing password)
+                            </label>
+                        </div>
+                        <button type="submit" class="btn btn-outline-info btn-sm w-100">
+                            <i class="bi bi-unlock-fill me-1"></i> Process Account Recovery
+                        </button>
+                    </form>
                 </div>
             </div>
         </div>
     </div>
+
+    <!-- Operational Audit Trail -->
+    <div class="glass p-4 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h5 class="fw-bold mb-0 d-flex align-items-center gap-1.5 text-white">
+                <i class="bi bi-journal-text text-info"></i> Operational Audit Trail Ledger
+            </h5>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-dark border border-secondary text-white-50">Recent 25 Events</span>
+                <a href="{% url 'operational_audit_trail' %}" class="btn btn-outline-info btn-sm py-0.5 px-2 d-inline-flex align-items-center gap-1" style="font-size: 0.75rem;">
+                    <span>Full Audit Page</span>
+                    <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+        <p class="text-secondary small mb-3">
+            Immutable log of administrative, incident, and security lifecycle events. Data minimized to protect student privacy.
+        </p>
+
+        {% if audit_events %}
+            <div class="table-responsive" style="max-height: 400px; overflow-y: auto;">
+                <table class="table table-dark table-sm table-hover align-middle mb-0" style="font-size: 0.8rem;">
+                    <thead>
+                        <tr class="text-secondary">
+                            <th>Timestamp (IST)</th>
+                            <th>Event</th>
+                            <th>Actor</th>
+                            <th>Details</th>
+                        </tr>
+                    </thead>
+                    <tbody id="live-audit-trail-body">
+                        {% for evt in audit_events %}
+                            <tr>
+                                <td class="text-white-50 nowrap">{{ evt.timestamp|date:"M d H:i" }}</td>
+                                <td>
+                                    <span class="badge bg-secondary small">{{ evt.event_type }}</span>
+                                </td>
+                                <td class="fw-semibold text-success">{{ evt.actor_enrollment|default:"System" }}</td>
+                                <td class="text-secondary text-truncate" style="max-width: 280px;" title="{{ evt.description }}">
+                                    {{ evt.description }}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="p-4 text-center text-secondary small">
+                <i class="bi bi-clock-history fs-3 d-block mb-2"></i>
+                Audit trail initialized. Events will populate as actions occur.
+            </div>
+        {% endif %}
+        <div class="pt-3 border-top border-secondary border-opacity-20 mt-3 d-flex justify-content-between align-items-center">
+            <span class="text-secondary small">Total logged events: <strong class="text-white">{{ total_audit_count }}</strong></span>
+            <a href="{% url 'operational_audit_trail' %}" class="btn btn-link btn-sm text-info text-decoration-none p-0 d-inline-flex align-items-center gap-1">
+                <span>Browse complete paginated ledger (25/page)</span>
+                <i class="bi bi-arrow-right"></i>
+            </a>
+        </div>
+    </div>
+        </div>
+    </div>
+
 </div>
 {% endblock %}
 
@@ -933,41 +1906,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 datasets: [{
                     label: 'Rides',
                     data: routeSeries,
-                    backgroundColor: 'rgba(8, 183, 79, 0.7)',
+                    backgroundColor: 'rgba(8, 183, 79, 0.6)',
                     borderColor: '#08B74F',
                     borderWidth: 1,
                     borderRadius: 4,
-                }]
-            },
-            options: {
-                indexAxis: 'y',
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: { display: false }
-                },
-                scales: {
-                    x: { ticks: { color: fontColor, stepSize: 1 }, grid: { color: gridColor }, beginAtZero: true },
-                    y: { ticks: { color: fontColor }, grid: { display: false } }
-                }
-            }
-        });
-    }
-
-    // 4. Hourly Demand Curve
-    const hourlyCtx = document.getElementById('hourlyDemandChart');
-    if (hourlyCtx) {
-        new Chart(hourlyCtx, {
-            type: 'bar',
-            data: {
-                labels: hourlyLabels,
-                datasets: [{
-                    label: 'Departures',
-                    data: hourlySeries,
-                    backgroundColor: 'rgba(56, 189, 248, 0.65)',
-                    borderColor: '#38bdf8',
-                    borderWidth: 1,
-                    borderRadius: 3,
                 }]
             },
             options: {
@@ -983,6 +1925,134 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
     }
+
+    // 4. Hourly Demand Curve Line Chart
+    const hourlyCtx = document.getElementById('hourlyDemandChart');
+    if (hourlyCtx) {
+        new Chart(hourlyCtx, {
+            type: 'bar',
+            data: {
+                labels: hourlyLabels,
+                datasets: [{
+                    label: 'Scheduled Departures',
+                    data: hourlySeries,
+                    backgroundColor: 'rgba(56, 189, 248, 0.6)',
+                    borderColor: '#38bdf8',
+                    borderWidth: 1,
+                    borderRadius: 4,
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false }
+                },
+                scales: {
+                    x: { ticks: { color: fontColor }, grid: { display: false } },
+                    y: { ticks: { color: fontColor, stepSize: 1 }, grid: { color: gridColor }, beginAtZero: true }
+                }
+            }
+        });
+    }
+
+    // Operations Subsystem Pill Tab Switcher & URL State Sync
+    const urlParams = new URLSearchParams(window.location.search);
+    const activeTabParam = urlParams.get('tab');
+    if (activeTabParam) {
+        const targetBtn = document.getElementById('tab-btn-' + activeTabParam);
+        if (targetBtn && typeof bootstrap !== 'undefined' && bootstrap.Tab) {
+            const tabInstance = bootstrap.Tab.getOrCreateInstance(targetBtn);
+            tabInstance.show();
+        }
+    }
+
+    const tabButtons = document.querySelectorAll('#operationsTabs button[data-bs-toggle="pill"]');
+    tabButtons.forEach(btn => {
+        btn.addEventListener('shown.bs.tab', function (e) {
+            const tabName = e.target.id.replace('tab-btn-', '');
+            const currentUrl = new URL(window.location.href);
+            currentUrl.searchParams.set('tab', tabName);
+            window.history.replaceState(null, '', currentUrl.toString());
+
+            tabButtons.forEach(b => {
+                b.classList.remove('active', 'btn-green', 'text-dark');
+                b.classList.add('btn-dark-custom', 'text-white-50', 'border', 'border-secondary');
+            });
+            e.target.classList.remove('btn-dark-custom', 'text-white-50');
+            e.target.classList.add('active', 'btn-green', 'text-dark');
+        });
+    });
+
+    // Safety Center Filter Controls
+    const safetyFilterBtns = document.querySelectorAll('#safety-filter-group button');
+    safetyFilterBtns.forEach(btn => {
+        btn.addEventListener('click', function() {
+            safetyFilterBtns.forEach(b => {
+                b.classList.remove('btn-warning', 'active');
+                b.classList.add('btn-outline-warning');
+            });
+            this.classList.remove('btn-outline-warning');
+            this.classList.add('btn-warning', 'active');
+            const filter = this.getAttribute('data-filter');
+
+            const dmBlock = document.getElementById('safety-block-dm');
+            const rideBlock = document.getElementById('safety-block-ride');
+
+            if (filter === 'dm') {
+                if (dmBlock) dmBlock.style.display = '';
+                if (rideBlock) rideBlock.style.display = 'none';
+            } else if (filter === 'ride') {
+                if (dmBlock) dmBlock.style.display = 'none';
+                if (rideBlock) rideBlock.style.display = '';
+            } else {
+                if (dmBlock) dmBlock.style.display = '';
+                if (rideBlock) rideBlock.style.display = '';
+            }
+
+            document.querySelectorAll('.safety-case-item').forEach(card => {
+                if (filter === 'all') {
+                    card.style.display = '';
+                } else if (filter === 'pending') {
+                    card.style.display = card.getAttribute('data-is-pending') === 'true' ? '' : 'none';
+                } else if (filter === 'dm') {
+                    card.style.display = card.getAttribute('data-case-type') === 'dm' ? '' : 'none';
+                } else if (filter === 'ride') {
+                    card.style.display = card.getAttribute('data-case-type') === 'ride' ? '' : 'none';
+                }
+            });
+        });
+    });
+
+    // Safety Center Expand All / Collapse All
+    const expandAllBtn = document.getElementById('safety-expand-all-btn');
+    const collapseAllBtn = document.getElementById('safety-collapse-all-btn');
+    if (expandAllBtn && typeof bootstrap !== 'undefined' && bootstrap.Collapse) {
+        expandAllBtn.addEventListener('click', function() {
+            document.querySelectorAll('.safety-case-item .collapse').forEach(el => {
+                bootstrap.Collapse.getOrCreateInstance(el, { toggle: false }).show();
+            });
+        });
+    }
+    if (collapseAllBtn && typeof bootstrap !== 'undefined' && bootstrap.Collapse) {
+        collapseAllBtn.addEventListener('click', function() {
+            document.querySelectorAll('.safety-case-item .collapse').forEach(el => {
+                bootstrap.Collapse.getOrCreateInstance(el, { toggle: false }).hide();
+            });
+        });
+    }
+
+    // Safety Center Dynamic Collapse Button Label Sync
+    document.querySelectorAll('.safety-case-item .collapse').forEach(coll => {
+        coll.addEventListener('shown.bs.collapse', function() {
+            const btn = document.querySelector(`[data-bs-target="#${this.id}"] .collapse-label-toggle`);
+            if (btn) btn.innerHTML = '<i class="bi bi-chevron-up me-1"></i> Close Dossier';
+        });
+        coll.addEventListener('hidden.bs.collapse', function() {
+            const btn = document.querySelector(`[data-bs-target="#${this.id}"] .collapse-label-toggle`);
+            if (btn) btn.innerHTML = '<i class="bi bi-chevron-down me-1"></i> Review Dossier';
+        });
+    });
 });
 </script>
 {% endblock %}

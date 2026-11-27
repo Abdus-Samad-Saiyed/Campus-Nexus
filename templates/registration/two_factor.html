@@ -338,6 +338,11 @@ async function authenticateWithPasskey() {
     } catch (err) {
         statusDiv.className = 'small mt-2 text-center text-danger font-monospace';
         let msg = err.message || 'Passkey authentication failed.';
+        if (err.name === 'NotAllowedError') {
+            msg = 'Passkey authentication cancelled or timed out. Check that screen lock is enabled on this device or use OTP above.';
+        } else if (msg.includes('credential manager') || err.name === 'NotReadableError') {
+            msg = 'Credential manager error: Ensure device screen lock is configured and Google Play Services is up to date.';
+        }
         if (window.location.hostname === '127.0.0.1' && /domain|origin|valid/i.test(msg)) {
             msg += ' (Tip: Open http://localhost:8000 instead of 127.0.0.1 for WebAuthn/Windows Hello compliance)';
         }

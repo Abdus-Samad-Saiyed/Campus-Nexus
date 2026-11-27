@@ -5,7 +5,17 @@
     <meta charset="UTF-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' wss: ws: https:; frame-ancestors 'none';">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
-    <meta name="description" content="Campus Nexus is the centralized digital mobility and services platform for university students. Coordinate verified carpools, campus rides, peer communication, and identity.">
+    {% block meta_robots %}{% endblock %}
+    {% block meta_description %}<meta name="description" content="Campus Nexus is the centralized digital mobility and services platform for NIT Srinagar students. Coordinate verified carpools, internship stay groups, peer communication, and identity.">{% endblock %}
+    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+    <meta property="og:site_name" content="Campus Nexus">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{% block og_title %}Campus Nexus — Centralized Student Digital Services{% endblock %}">
+    <meta property="og:description" content="{% block og_description %}Centralized digital mobility, ride sharing (Coordinate), and internship stay groups (Accommodate) for NIT Srinagar students. Explore in Guest Demo at /demo/.{% endblock %}">
+    <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+    <meta name="twitter:card" content="summary">
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+    <link rel="alternate" type="text/plain" title="LLMs &amp; Chatbot Guide" href="/llms.txt">
     <meta http-equiv="x-dns-prefetch-control" content="on">
     <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
     <link rel="dns-prefetch" href="https://fonts.googleapis.com">
@@ -38,6 +48,11 @@
                     amber: '#F59E0B', rose: '#FB7185', purple: '#A855F7',
                     teal: '#14B8A6', orange: '#FF6B2B'
                 };
+                var pMapLight = {
+                    emerald: '#047857', cyan: '#0284c7', indigo: '#4338ca',
+                    amber: '#b45309', rose: '#be123c', purple: '#7e22ce',
+                    teal: '#0f766e', orange: '#c2410c'
+                };
                 var bgDarkMap = {
                     emerald: '#050B08', cyan: '#030d14', indigo: '#080816',
                     amber: '#140d04', rose: '#14050a', purple: '#0d0516',
@@ -63,8 +78,11 @@
                 if (!/^#[0-9a-fA-F]{6}$/.test(customHex)) customHex = '#08B74F';
                 customHex = customHex.toUpperCase();
 
-                var hex = (acc === 'custom') ? customHex : (pMap[acc] || '#08B74F');
-                var surfaceBg = (theme === 'light') ? (bgLightMap[acc] || '#f8fafc') : (bgDarkMap[acc] || '#050B08');
+                var isLight = (theme === 'light');
+                var activeMap = isLight ? pMapLight : pMap;
+                var defaultHex = isLight ? '#047857' : '#08B74F';
+                var hex = (acc === 'custom') ? customHex : (activeMap[acc] || defaultHex);
+                var surfaceBg = isLight ? (bgLightMap[acc] || '#f8fafc') : (bgDarkMap[acc] || '#050B08');
 
                 var c = hex.replace('#', '');
                 if (c.length === 3) c = c.split('').map(function(x) { return x + x; }).join('');
@@ -74,6 +92,11 @@
                 function toHex2(n) {
                     var h = Math.max(0, Math.min(255, Math.round(n))).toString(16);
                     return h.length === 1 ? '0' + h : h;
+                }
+
+                if (isLight) {
+                    root.style.setProperty('--green', hex);
+                    root.style.setProperty('--green-hover', hex);
                 }
 
                 if (acc === 'custom') {
@@ -269,6 +292,13 @@
             .d-lg-contents {
                 display: contents !important;
             }
+            .navbar-custom > .container-fluid {
+                max-width: 100% !important;
+                overflow: visible !important;
+            }
+            .navbar-utility-bar {
+                flex-shrink: 0 !important;
+            }
         }
 
         @media (max-width: 991.98px) {
@@ -375,6 +405,24 @@
                 scrollbar-width: none !important;
                 white-space: nowrap !important;
                 gap: 8px !important;
+            }
+
+            .navbar-mobile-layer-2 > div {
+                display: flex !important;
+                gap: 8px !important;
+                width: 100% !important;
+            }
+
+            .navbar-mobile-layer-2 > div > * {
+                flex: 1 1 0 !important;
+                min-width: 0 !important;
+            }
+
+            .navbar-mobile-layer-2 > div > .dropdown > button,
+            .navbar-mobile-layer-2 > div > a {
+                width: 100% !important;
+                justify-content: center !important;
+                text-align: center !important;
             }
 
             .navbar-mobile-layer-2::-webkit-scrollbar {
@@ -562,8 +610,8 @@
 
     </style>
     <!-- Custom Theme & Watermark Styles -->
-    <link rel="stylesheet" href="{% static 'css/main.min.css' %}?v=3.2.8">
-    <link rel="stylesheet" href="{% static 'css/watermark.min.css' %}?v=3.2.4" data-asset="watermark.css">
+    <link rel="stylesheet" href="{% static 'css/main.min.css' %}?v=3.2.18">
+    <link rel="stylesheet" href="{% static 'css/watermark.min.css' %}?v=3.2.18" data-asset="watermark.css">
 
     <!-- PWA Installation Button Dynamic Accent Styles -->
     <script>
@@ -946,7 +994,7 @@
     </script>
     {% block extra_head %}{% endblock %}
 </head>
-<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' data-light-punishment="{{ light_punishment_enabled }}" data-light-placement="{{ light_punishment_placement }}">
 
     <!-- Clockwork Watermark Background (Pointer-inert, System Time Driven Center Clock, Industrial Gear Shadows) -->
     <div id="clockwork-watermark" class="clockwork-watermark-container" aria-hidden="true" style="display: none;">
@@ -1223,7 +1271,7 @@
 
     <!-- Navigation Bar -->
     <nav class="navbar navbar-expand-lg navbar-custom sticky-top py-2">
-        <div class="container-fluid px-lg-4 px-2 px-sm-3" style="max-width: 1440px;">
+        <div class="container-fluid px-lg-4 px-2 px-sm-3">
             <!-- Pinned Mobile/Tablet Header Bar: Brand pinned LEFT, Controls pinned RIGHT (display: contents on desktop) -->
             <div class="navbar-header-row d-flex align-items-center justify-content-between w-100 flex-nowrap d-lg-contents">
                 <!-- Campus Nexus Umbrella Brand -->
@@ -1321,6 +1369,15 @@
                                             <span class="fw-semibold small">Account Settings</span>
                                         </a>
                                     </li>
+                                    <li>
+                                        <button type="button" class="dropdown-item py-2 d-flex align-items-center justify-content-between text-white theme-toggle-btn" onclick="window.toggleNexusTheme()">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <i class="bi bi-sun-fill text-warning theme-toggle-icon fs-6"></i>
+                                                <span class="fw-semibold small">Toggle Display Theme</span>
+                                            </div>
+                                            <span class="badge bg-secondary-subtle text-secondary small font-monospace" style="font-size: 0.65rem;">Dark / Light</span>
+                                        </button>
+                                    </li>
                                 {% endif %}
 
                                 {% if user.is_staff or user.is_superuser %}
@@ -1391,8 +1448,8 @@
             <div class="navbar-mobile-layer-2 d-lg-none w-100">
                 <div class="d-flex align-items-center justify-content-center gap-2 py-1 px-2 text-nowrap w-100">
                     <!-- Services Menu Dropdown Pill -->
-                    <div class="dropdown flex-shrink-0">
-                        <button class="mobile-nav-pill dropdown-toggle border-0 justify-content-center {% if request.resolver_match.url_name == 'service_catalogue' or request.resolver_match.app_name == 'coordinate' or request.resolver_match.app_name == 'accommodate' %}active{% endif %}" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Campus Services Menu">
+                    <div class="dropdown">
+                        <button class="mobile-nav-pill dropdown-toggle border-0 justify-content-center {% if request.resolver_match.url_name == 'service_catalogue' or request.resolver_match.app_name == 'coordinate' or request.resolver_match.app_name == 'accommodate' %}active{% endif %}" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Campus Services Menu">
                             <i class="bi bi-grid-fill green-accent me-1"></i>
                             <span>Services</span>
                         </button>
@@ -1440,13 +1497,13 @@
                     </div>
 
                     <!-- Student Directory Quick-Action Pill -->
-                    <a href="{% url 'user_search' %}" class="mobile-nav-pill justify-content-center flex-shrink-0 {% if request.resolver_match.url_name == 'user_search' %}active{% endif %}" title="Verified Student Directory">
+                    <a href="{% url 'user_search' %}" class="mobile-nav-pill justify-content-center {% if request.resolver_match.url_name == 'user_search' %}active{% endif %}" title="Verified Student Directory">
                         <i class="bi bi-people-fill green-accent me-1"></i>
                         <span>Directory</span>
                     </a>
 
                     <!-- Feedback & Bug Tracker Quick-Action Pill -->
-                    <a href="{% url 'feedback' %}" class="mobile-nav-pill justify-content-center flex-shrink-0 {% if request.resolver_match.url_name == 'feedback' or request.resolver_match.url_name == 'feedback_submit' or request.resolver_match.url_name == 'report_bug' %}active{% endif %}" title="Feedback & Bug Tracker">
+                    <a href="{% url 'feedback' %}" class="mobile-nav-pill justify-content-center {% if request.resolver_match.url_name == 'feedback' or request.resolver_match.url_name == 'feedback_submit' or request.resolver_match.url_name == 'report_bug' %}active{% endif %}" title="Feedback & Bug Tracker">
                         <i class="bi bi-bug-fill green-accent me-1"></i>
                         <span>Feedback</span>
                     </a>
@@ -1556,7 +1613,7 @@
 
                     <!-- Services Mega-Dropdown (Theme Accented, Dual-Service Grid) -->
                     <div class="dropdown dropdown-services-mega">
-                        <button class="btn btn-link text-decoration-none dropdown-toggle d-inline-flex align-items-center gap-2 px-3 py-1.5 rounded-2 navbar-services-trigger" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Explore Campus Nexus Services">
+                        <button class="btn btn-link text-decoration-none dropdown-toggle d-inline-flex align-items-center gap-2 px-3 py-1.5 rounded-2 navbar-services-trigger" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Explore Campus Nexus Services">
                             <i class="bi bi-grid-fill green-accent"></i>
                             <span class="fw-semibold">Services</span>
                         </button>
@@ -1642,18 +1699,16 @@
                             </div>
 
                             <!-- Bottom Sitemap Footer -->
-                            <div class="services-mega-footer py-2.5 px-4 border-top border-secondary border-opacity-25 d-flex justify-content-center align-items-center">
-                                <a href="{% url 'service_catalogue' %}" class="text-decoration-none small fw-semibold green-accent d-inline-flex align-items-center gap-1.5 py-1">
-                                    <span>Explore All Services &amp; Capabilities</span>
-                                    <i class="bi bi-arrow-right"></i>
-                                </a>
-                            </div>
+                            <a href="{% url 'service_catalogue' %}" class="services-mega-footer py-2.5 px-4 border-top border-secondary border-opacity-25 d-flex justify-content-center align-items-center text-decoration-none small fw-semibold green-accent gap-1.5">
+                                <span>Explore All Services &amp; Capabilities</span>
+                                <i class="bi bi-arrow-right"></i>
+                            </a>
                         </div>
                     </div>
 
                     <!-- Visual Options Dropdown (Palette Icon) -->
                     <div class="dropdown">
-                        <button class="btn btn-icon-nav" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Visual Controls & Custom Accents" aria-label="Visual Controls">
+                        <button class="btn btn-icon-nav" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Visual Controls & Custom Accents" aria-label="Visual Controls">
                             <i class="bi bi-palette2 green-accent"></i>
                         </button>
                         <div class="dropdown-menu dropdown-menu-end shadow-xl p-3 visual-controls-menu" style="min-width: 300px; width: 310px;">
@@ -2115,7 +2170,7 @@
     <!-- Bootstrap Bundle JS with Subresource Integrity (SRI) -->
     <script defer src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
     <!-- Clockwork Watermark & Theme Customization Engine (All Viewports) -->
-    <script defer src="{% static 'js/watermark.min.js' %}?v=3.2.4" data-asset="watermark.js"></script>
+    <script defer src="{% static 'js/watermark.min.js' %}?v=3.2.18" data-asset="watermark.js"></script>
 
     <!-- Universal Password Visibility Engine -->
     <script>
@@ -2125,8 +2180,8 @@
             const pwInputs = scope.querySelectorAll('input[type="password"], input[data-password-field="true"]');
             pwInputs.forEach(function(input) {
                 input.setAttribute('data-password-field', 'true');
-                let group = input.closest('.input-group');
-                let toggleBtn = group ? group.querySelector('.password-toggle-btn') : null;
+                let group = input.closest('.input-group') || input.closest('.auth-input-wrapper');
+                let toggleBtn = group ? group.querySelector('.password-toggle-btn') : (input.parentElement ? input.parentElement.querySelector('.password-toggle-btn') : null);
 
                 if (!toggleBtn) {
                     if (!group) {
@@ -2958,6 +3013,9 @@
         }
 
         const wpCacheKey = 'nexus_webpush_endpoint_{{ user.enrollment_number|escapejs }}';
+        const wpBackoffKey = 'nexus_webpush_backoff_{{ user.enrollment_number|escapejs }}';
+        const WP_SYNC_TTL_MS = 24 * 60 * 60 * 1000;
+        const WP_BACKOFF_MS = 10 * 60 * 1000;
 
         function registerBackgroundPushSubscription() {
             if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
@@ -2966,14 +3024,24 @@
             if (Notification.permission !== 'granted' || (window.isNexusNotificationsEnabled && !window.isNexusNotificationsEnabled())) {
                 return;
             }
+            const backoffUntil = parseInt(sessionStorage.getItem(wpBackoffKey) || '0', 10);
+            if (backoffUntil && Date.now() < backoffUntil) {
+                return;
+            }
             navigator.serviceWorker.ready.then(function(reg) {
                 return reg.pushManager.getSubscription().then(function(existingSub) {
-                    const cachedEndpoint = sessionStorage.getItem(wpCacheKey);
-                    if (existingSub && cachedEndpoint === existingSub.endpoint) {
-                        return; // Already registered and synchronized for this account
+                    let cached = null;
+                    try {
+                        const raw = localStorage.getItem(wpCacheKey);
+                        if (raw) {
+                            cached = raw.startsWith('{') ? JSON.parse(raw) : { endpoint: raw, ts: 0 };
+                        }
+                    } catch (e) { cached = null; }
+
+                    if (existingSub && cached && cached.endpoint === existingSub.endpoint && (Date.now() - (cached.ts || 0)) < WP_SYNC_TTL_MS) {
+                        return; // Already registered and synchronized within the last 24h
                     }
                     if (existingSub) {
-                        sessionStorage.setItem(wpCacheKey, existingSub.endpoint);
                         return fetch('/api/v1/notifications/push/subscribe/', {
                             method: 'POST',
                             headers: {
@@ -2981,13 +3049,23 @@
                                 'X-CSRFToken': getNexusCsrfToken(),
                             },
                             body: JSON.stringify(existingSub.toJSON())
+                        }).then(function(res) {
+                            if (res.ok) {
+                                localStorage.setItem(wpCacheKey, JSON.stringify({ endpoint: existingSub.endpoint, ts: Date.now() }));
+                            }
                         });
                     }
 
                     return fetch('/api/v1/notifications/push/vapid-key/')
-                        .then(r => r.json())
+                        .then(r => {
+                            if (!r.ok) throw new Error('VAPID fetch failed');
+                            return r.json();
+                        })
                         .then(data => {
-                            if (!data || !data.publicKey) return;
+                            if (!data || !data.publicKey) {
+                                sessionStorage.setItem(wpBackoffKey, String(Date.now() + WP_BACKOFF_MS));
+                                return null;
+                            }
                             const applicationServerKey = urlBase64ToUint8Array(data.publicKey);
                             return reg.pushManager.subscribe({
                                 userVisibleOnly: true,
@@ -2996,7 +3074,6 @@
                         })
                         .then(function(newSub) {
                             if (!newSub) return;
-                            sessionStorage.setItem(wpCacheKey, newSub.endpoint);
                             return fetch('/api/v1/notifications/push/subscribe/', {
                                 method: 'POST',
                                 headers: {
@@ -3004,16 +3081,22 @@
                                     'X-CSRFToken': getNexusCsrfToken(),
                                 },
                                 body: JSON.stringify(newSub.toJSON())
+                            }).then(function(res) {
+                                if (res.ok) {
+                                    localStorage.setItem(wpCacheKey, JSON.stringify({ endpoint: newSub.endpoint, ts: Date.now() }));
+                                }
                             });
                         });
                 });
             }).catch(function(err) {
+                sessionStorage.setItem(wpBackoffKey, String(Date.now() + WP_BACKOFF_MS));
                 console.debug('[WebPush] Registration notice:', err);
             });
         }
 
         function unsubscribeBackgroundPush() {
-            sessionStorage.removeItem(wpCacheKey);
+            localStorage.removeItem(wpCacheKey);
+            sessionStorage.removeItem(wpBackoffKey);
             if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
                 return;
             }

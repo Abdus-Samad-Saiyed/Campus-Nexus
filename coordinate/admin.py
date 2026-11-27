@@ -58,9 +58,9 @@ class RideMessageAdmin(admin.ModelAdmin):
 
 @admin.register(RideIncidentReport)
 class RideIncidentReportAdmin(admin.ModelAdmin):
-    list_display = ['reference_id', 'ride', 'reporter', 'reported_user', 'category', 'status', 'created_at']
-    list_filter = ['category', 'status', 'escalated_to_institute']
-    search_fields = ['reference_id', 'reporter__enrollment_number', 'reported_user__enrollment_number', 'statement']
-    readonly_fields = ['reference_id', 'created_at']
+    list_display = ['reference_id', 'ride', 'reporter', 'reported_user', 'category', 'status', 'admin_decision', 'strike_applied', 'created_at']
+    list_filter = ['category', 'status', 'strike_applied', 'escalated_to_institute']
+    search_fields = ['reference_id', 'reporter__enrollment_number', 'reported_user__enrollment_number', 'statement', 'admin_reason']
+    readonly_fields = ['reference_id', 'created_at', 'resolved_at', 'resolved_by']
 
 

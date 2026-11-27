@@ -351,3 +351,101 @@ def release_deleted_user_identifiers(enrollment: str = None, email: str = None) 
                 app_q |= Q(email__iexact=clean_email)
             AccountApplication.objects.filter(approved=False).filter(app_q).delete()
 
+
+def validate_uploaded_media(file_obj, max_size_mb: int = 10, allowed_exts: tuple = None):
+    """
+    Validates uploaded media and documents against size, extension, MIME type,
+    Pillow pixel-flood decompression bombs, and Zipbombs.
+    Returns (is_valid: bool, error_message: str).
+    """
+    if not file_obj:
+        return True, ""
+
+    if allowed_exts is None:
+        allowed_exts = ('png', 'jpg', 'jpeg', 'webp', 'pdf', 'txt', 'zip')
+
+    # 1. File size check
+    max_bytes = max_size_mb * 1024 * 1024
+    if file_obj.size > max_bytes:
+        return False, f"File exceeds the maximum allowed size of {max_size_mb} MB."
+
+    # 2. Extension check
+    name = getattr(file_obj, 'name', '')
+    if '.' not in name:
+        return False, "File must have a valid extension."
+    ext = name.rsplit('.', 1)[-1].lower()
+    if ext not in allowed_exts:
+        return False, f"File extension .{ext} is not permitted. Allowed formats: {', '.join(allowed_exts)}."
+
+    # 3. Read initial header bytes
+    pos = file_obj.tell() if hasattr(file_obj, 'tell') else 0
+    header = file_obj.read(1024)
+    file_obj.seek(pos)
+
+    # 4. Image inspection & Decompression bomb protection
+    if ext in ('png', 'jpg', 'jpeg', 'webp'):
+        try:
+            from PIL import Image
+            # Protect against decompression bomb: cap max pixels
+            Image.MAX_IMAGE_PIXELS = 16_000_000
+            file_obj.seek(pos)
+            with Image.open(file_obj) as img:
+                img.verify()
+                w, h = img.size
+                if w > 4096 or h > 4096:
+                    file_obj.seek(pos)
+                    return False, f"Image dimensions ({w}x{h}) exceed maximum permitted size of 4096x4096px."
+            file_obj.seek(pos)
+        except Exception as e:
+            file_obj.seek(pos)
+            err_str = str(e)
+            if 'DecompressionBomb' in err_str or 'DecompressionBombError' in type(e).__name__:
+                return False, "Image rejected: Decompression bomb detected (excessive image dimensions)."
+            return False, f"Invalid or corrupted image file: {err_str}"
+
+    # 5. PDF magic number inspection
+    elif ext == 'pdf':
+        if not header.startswith(b'%PDF-'):
+            return False, "Invalid PDF file: Missing standard PDF header."
+
+    # 6. ZIP archive inspection & Zipbomb defense
+    elif ext == 'zip':
+        import zipfile
+        try:
+            file_obj.seek(pos)
+            with zipfile.ZipFile(file_obj, 'r') as zf:
+                infos = zf.infolist()
+                if len(infos) > 25:
+                    file_obj.seek(pos)
+                    return False, "ZIP archive contains too many files (maximum allowed is 25)."
+
+                total_uncompressed = sum(info.file_size for info in infos)
+                compressed_size = max(file_obj.size, 1)
+
+                if total_uncompressed > 25 * 1024 * 1024:
+                    file_obj.seek(pos)
+                    return False, "ZIP archive decompressed size exceeds the 25 MB safety limit."
+
+                if (total_uncompressed / compressed_size) > 10.0 and total_uncompressed > 1024 * 1024:
+                    file_obj.seek(pos)
+                    return False, "ZIP archive rejected: Compression ratio exceeds safe limits (potential zipbomb)."
+
+                for info in infos:
+                    filename = info.filename.lower()
+                    if filename.endswith('.zip') or filename.endswith('.tar') or filename.endswith('.gz'):
+                        file_obj.seek(pos)
+                        return False, "Nested archives are not permitted inside ZIP uploads."
+                    if '..' in info.filename or info.filename.startswith(('/', '\\')):
+                        file_obj.seek(pos)
+                        return False, "ZIP archive contains unsafe path references."
+            file_obj.seek(pos)
+        except zipfile.BadZipFile:
+            file_obj.seek(pos)
+            return False, "Corrupted or invalid ZIP archive."
+        except Exception as e:
+            file_obj.seek(pos)
+            return False, f"ZIP archive validation failed: {str(e)}"
+
+    file_obj.seek(pos)
+    return True, ""
+

@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 
 {% block title %}{% if user.is_authenticated and not is_guest_demo %}Request Student Verification — Campus Nexus{% else %}Create Your Campus Nexus Account{% endif %}{% endblock %}
+{% block meta_robots %}<meta name="robots" content="noindex, follow">{% endblock %}
 
 {% block content %}
 <div class="container py-5">
@@ -74,21 +75,37 @@
                         </div>
 
                         <div class="mb-3">
-                            <label for="{{ form.phone_number.id_for_label }}" class="form-label">WhatsApp / Phone Number</label>
-                            {{ form.phone_number }}
-                            <div class="form-text text-secondary small">Your active contact number for co-passenger coordination and cab groups.</div>
-                            {% if form.phone_number.errors %}
-                                <div class="text-danger small mt-1">{{ form.phone_number.errors.0 }}</div>
-                            {% endif %}
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="{{ form.email.id_for_label }}" class="form-label">Email (Optional)</label>
-                            {{ form.email }}
-                            <div class="form-text text-secondary small">Defaults to your institute email (e.g. 2024bcse001@nitsri.ac.in).</div>
+                            <label for="{{ form.email.id_for_label }}" class="form-label">Email address *</label>
+                            <div class="input-group">
+                                {{ form.email }}
+                                <button type="button" class="btn btn-outline-success fw-semibold px-3" id="sendEarlySignupOtpBtn" onclick="requestSignupOtp()">
+                                    <i class="bi bi-send me-1"></i> Send OTP
+                                </button>
+                            </div>
+                            <div id="signupOtpFeedback" class="small mt-1 font-monospace" style="display: none;"></div>
+                            <div class="form-text text-secondary small">Enter your active email address. A 6-digit verification code will be sent to this inbox.</div>
                             {% if form.email.errors %}
                                 <div class="text-danger small mt-1">{{ form.email.errors.0 }}</div>
                             {% endif %}
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-7">
+                                <label for="{{ form.phone_number.id_for_label }}" class="form-label">WhatsApp / Phone Number *</label>
+                                {{ form.phone_number }}
+                                <div class="form-text text-secondary small">Your active contact number for co-passenger coordination and cab groups.</div>
+                                {% if form.phone_number.errors %}
+                                    <div class="text-danger small mt-1">{{ form.phone_number.errors.0 }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label">6-digit verification code *</label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-shield-check"></i></span>
+                                    <input type="text" name="phone_otp" id="phoneOtpInput" class="form-control font-monospace text-center" maxlength="6" inputmode="numeric" autocomplete="one-time-code" placeholder="000000" required>
+                                </div>
+                                <div class="form-text text-secondary small">Enter OTP received on email.</div>
+                            </div>
                         </div>
 
                         <div class="row g-3 mb-3">
@@ -384,11 +401,10 @@
     </div>
 </div>
 
-{% if not early_launch_mode or active_tab == 'permanent' %}
 <script>
 async function requestSignupOtp() {
     const feedback = document.getElementById('signupOtpFeedback');
-    const btn = document.getElementById('sendSignupOtpBtn');
+    const btn = document.getElementById('sendSignupOtpBtn') || document.getElementById('sendEarlySignupOtpBtn');
     const phoneInput = document.getElementById('{{ form.phone_number.id_for_label }}');
     const emailInput = document.getElementById('{{ form.email.id_for_label }}');
     if (!feedback || !btn || !phoneInput) return;
@@ -465,6 +481,17 @@ async function requestSignupOtp() {
         feedback.textContent = err.message || 'Request failed. Please try again.';
     }
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('form[method="POST"]').forEach(function(form) {
+        form.addEventListener('submit', function() {
+            const submitBtn = form.querySelector('button[type="submit"]');
+            if (submitBtn && !submitBtn.disabled) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Submitting...';
+            }
+        });
+    });
+});
 </script>
-{% endif %}
 {% endblock %}

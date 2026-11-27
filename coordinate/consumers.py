@@ -36,15 +36,15 @@ class RideChatConsumer(AsyncWebsocketConsumer):
         self.user = self.scope.get('user')
 
         if not self.user or not self.user.is_authenticated:
-            await self.close()
+            await self.close(code=4001)
             return
 
         if getattr(self.user, 'is_guest_demo', False) or getattr(self.user, 'username', '') == 'GUEST_DEMO':
-            await self.close()
+            await self.close(code=4003)
             return
 
         if not await self._is_participant():
-            await self.close()
+            await self.close(code=4003)
             return
 
         self.user_group_name = f'user_{self.user.id}'

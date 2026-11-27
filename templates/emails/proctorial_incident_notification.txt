@@ -1,0 +1,41 @@
+================================================================================
+NATIONAL INSTITUTE OF TECHNOLOGY SRINAGAR
+Campus Nexus - Formal Incident Report Dossier (Ref: {{ report.reference_id }})
+================================================================================
+
+A formal misconduct incident report has been registered through Campus Nexus.
+
+Incident Classification: {% if report.get_category_display %}{{ report.get_category_display }}{% else %}{{ report.get_reason_category_display }}{% endif %}
+Filing Reference:       {{ report.reference_id }}
+Filing Timestamp:       {{ report.created_at|date:"Y-m-d H:i:s" }} IST
+
+Reporting Student:      {{ report.reporter.enrollment_number }} ({{ report.reporter.get_full_name }})
+Reported Student:       {% if report.reported_user %}{{ report.reported_user.enrollment_number }} ({{ report.reported_user.get_full_name }}){% else %}Entire Ride / Host Coordination{% endif %}
+
+{% if report.ride %}
+Associated Ride:        Ride #{{ report.ride.id }} ({{ report.ride.route_display }})
+Scheduled Departure:    {{ report.ride.departure_time|date:"Y-m-d H:i" }} IST
+{% else %}
+Incident Context:       Direct 1-on-1 Messages (Snapshot: {{ report.get_transcript_timeframe_display|default:"Evidentiary Snapshot" }})
+{% endif %}
+
+--------------------------------------------------------------------------------
+EVIDENTIARY STATEMENT:
+--------------------------------------------------------------------------------
+{{ report.statement }}
+
+{% if report.transcript_snapshot %}
+--------------------------------------------------------------------------------
+TIMESTAMPED DIRECT MESSAGE TRANSCRIPT:
+--------------------------------------------------------------------------------
+{{ report.transcript_snapshot }}
+{% elif report.include_chat_log and report.chat_transcript %}
+--------------------------------------------------------------------------------
+TIMESTAMPED IN-RIDE CHAT TRANSCRIPT:
+--------------------------------------------------------------------------------
+{{ report.chat_transcript }}
+{% endif %}
+
+================================================================================
+Dispatched by Campus Nexus Security Services for the Institute Proctorial Board & DSW.
+================================================================================

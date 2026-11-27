@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 
 {% block title %}Sign In — Campus Nexus{% endblock %}
+{% block meta_robots %}<meta name="robots" content="noindex, follow">{% endblock %}
 
 {% block extra_head %}
 <style>
@@ -298,7 +299,7 @@
                         </div>
 
                         <!-- Sign In CTA Button -->
-                        <button type="submit" class="btn btn-green btn-sign-in w-100 d-flex align-items-center justify-content-center gap-2">
+                        <button type="submit" id="loginSubmitBtn" class="btn btn-green btn-sign-in w-100 d-flex align-items-center justify-content-center gap-2">
                             <i class="bi bi-box-arrow-in-right fs-5"></i>
                             <span>Sign In</span>
                         </button>
@@ -327,6 +328,19 @@
 
 {% block extra_scripts %}
 <script>
+// Prevent double-tap CSRF 403s on #loginForm
+(function() {
+    const loginFormEl = document.getElementById('loginForm');
+    const loginSubmitBtn = document.getElementById('loginSubmitBtn');
+    if (loginFormEl && loginSubmitBtn) {
+        loginFormEl.addEventListener('submit', function() {
+            if (loginSubmitBtn.disabled) return;
+            loginSubmitBtn.disabled = true;
+            loginSubmitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Signing in...';
+        });
+    }
+})();
+
 // Mark standalone downloaded app on client
 (function() {
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
@@ -551,7 +565,13 @@ async function startAppPasskeyLogin(enrollment) {
 
     } catch (err) {
         console.error('[Passkey] Sign-in failed:', err);
-        if (statusDiv) statusDiv.innerHTML = '<span class="text-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + (err.message || 'Passkey authentication failed.') + '</span>';
+        let errDesc = err.message || 'Passkey authentication failed.';
+        if (err.name === 'NotAllowedError') {
+            errDesc = 'Passkey cancelled or not allowed. Ensure your device screen lock is set up, or enter your campus password below.';
+        } else if (errDesc.includes('credential manager') || err.name === 'NotReadableError') {
+            errDesc = 'Credential manager error: Ensure screen lock is enabled and Google Play Services is updated.';
+        }
+        if (statusDiv) statusDiv.innerHTML = '<span class="text-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i> ' + errDesc + '</span>';
         if (btn) {
             btn.disabled = false;
             btn.innerHTML = '<i class="bi bi-fingerprint fs-4 me-2"></i> Try Passkey Again';

@@ -42,12 +42,19 @@ document.addEventListener('DOMContentLoaded', function () {
     let reconnectAttempts = 0;
     const maxReconnectAttempts = 5;
     let isTerminated = false;
+    let hasOpened = false;
+
+    if (chatContainer.dataset.chatEnabled === '0') {
+        return;
+    }
 
     function connectWebSocket() {
         if (isTerminated) return;
+        hasOpened = false;
         socket = new WebSocket(wsUrl);
 
         socket.onopen = function () {
+            hasOpened = true;
             reconnectAttempts = 0;
             if (statusIndicator) {
                 statusIndicator.textContent = 'Live';
@@ -102,9 +109,11 @@ document.addEventListener('DOMContentLoaded', function () {
         };
 
         socket.onclose = function (e) {
-            if (e.code === 4001 || e.code === 4003) {
+            if (e.code === 4001 || e.code === 4003 || !hasOpened) {
                 isTerminated = true;
-                disableChatUI('Chat session ended.');
+                if (e.code === 4001 || e.code === 4003) {
+                    disableChatUI('Chat session ended.');
+                }
             }
             if (statusIndicator) {
                 statusIndicator.textContent = isTerminated ? 'Closed' : 'Disconnected';

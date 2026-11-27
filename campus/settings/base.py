@@ -337,6 +337,15 @@ LOGGING = {
             'formatter': 'standard',
             'encoding': 'utf-8',
         },
+        'error_file': {
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': str(LOGS_DIR / 'errors.log'),
+            'maxBytes': 10 * 1024 * 1024,
+            'backupCount': 5,
+            'level': 'ERROR',
+            'formatter': 'standard',
+            'encoding': 'utf-8',
+        },
     },
     'loggers': {
         'django.channels.server': {
@@ -350,7 +359,7 @@ LOGGING = {
             'propagate': False,
         },
         'django.request': {
-            'handlers': ['console'],
+            'handlers': ['console', 'error_file'],
             'level': 'ERROR',
             'propagate': False,
         },
@@ -370,6 +379,7 @@ SECURE_HSTS_PRELOAD = env.bool('DJANGO_SECURE_HSTS_PRELOAD', default=True)
 SECURE_SSL_REDIRECT = env.bool('DJANGO_SECURE_SSL_REDIRECT', default=True)
 SECURE_REDIRECT_EXEMPT = [
     r'^robots\.txt$',
+    r'^sitemap\.xml$',
     r'^llms\.txt$',
     r'^\.well-known/',
 ]
@@ -382,10 +392,11 @@ SESSION_COOKIE_SECURE = env.bool('DJANGO_SESSION_COOKIE_SECURE', default=True)
 CSRF_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_SECURE = env.bool('DJANGO_CSRF_COOKIE_SECURE', default=True)
+CSRF_FAILURE_VIEW = 'accounts.views.custom_csrf_failure'
 
 # --- Web Push (VAPID) --------------------------------------------------------
-VAPID_PUBLIC_KEY = env.str('VAPID_PUBLIC_KEY', default='')
-VAPID_PRIVATE_KEY = env.str('VAPID_PRIVATE_KEY', default='')
+VAPID_PUBLIC_KEY = env.str('VAPID_PUBLIC_KEY', default='BLkZl62TuGdb1K6tKpBU7LRwlwSQ3I8xmSYphqq1jgqf6h2dIjF8Twv9T27OKuVKrxH6eAwiBUYheP661CgMjH8')
+VAPID_PRIVATE_KEY = env.str('VAPID_PRIVATE_KEY', default='MyaX72FdKRmmV46dUl7BUQ2WMe5ey3rIUwoB4usXxdI')
 VAPID_CLAIMS = {'sub': env.str('VAPID_ADMIN_EMAIL', default='mailto:admin@campus-nexus.online')}
 
 # --- Google Maps API ---------------------------------------------------------

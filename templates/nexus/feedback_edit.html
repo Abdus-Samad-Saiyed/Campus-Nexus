@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Edit Report #{{ feedback.id }} — Campus Nexus{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <!-- Navigation Back -->
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <a href="{% url 'feedback' %}" class="btn btn-dark-custom btn-sm d-inline-flex align-items-center gap-1.5">
+                    <i class="bi bi-arrow-left"></i>
+                    <span>Back to Feedback Desk</span>
+                </a>
+                <span class="badge {% if feedback.status == 'RESOLVED' %}bg-success{% elif feedback.status == 'IN_REVIEW' %}bg-info text-dark{% else %}bg-warning text-dark{% endif %} px-2.5 py-1">
+                    Current Status: {{ feedback.get_status_display }}
+                </span>
+            </div>
+
+            <!-- Header -->
+            <div class="mb-4">
+                <span class="badge bg-info-subtle text-info border border-info-subtle px-3 py-1.5 rounded-pill fw-semibold mb-2 d-inline-flex align-items-center gap-1.5">
+                    <i class="bi bi-pencil-square"></i>
+                    <span>Edit Submission #{{ feedback.id }}</span>
+                </span>
+                <h1 class="hero-title mb-2">Modify Your <span class="green-accent">Report</span></h1>
+                <p class="hero-subtitle text-secondary small mb-0">
+                    Update information, clarify reproduction steps, adjust module categorization, or upload additional diagnostic media.
+                </p>
+            </div>
+
+            <!-- Form Card -->
+            <div class="glass p-4 p-md-5 glass-glow border-info-subtle">
+                <form method="POST" action="{% url 'edit_feedback' feedback.id %}" enctype="multipart/form-data" class="d-flex flex-column gap-3">
+                    {% csrf_token %}
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="moduleCategory" class="form-label text-secondary small fw-semibold text-uppercase">Module / Service Area</label>
+                            <select id="moduleCategory" name="module_category" class="form-select bg-dark border-secondary text-light" required>
+                                {% for code, label in module_choices %}
+                                    <option value="{{ code }}" {% if feedback.module_category == code %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label for="feedbackTitle" class="form-label text-secondary small fw-semibold text-uppercase">Subject / Title</label>
+                            <input type="text"
+                                   id="feedbackTitle"
+                                   name="title"
+                                   value="{{ feedback.title }}"
+                                   class="form-control bg-dark border-secondary text-light"
+                                   maxlength="200"
+                                   required>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="feedbackDesc" class="form-label text-secondary small fw-semibold text-uppercase">Detailed Description</label>
+                        <textarea id="feedbackDesc"
+                                  name="description"
+                                  class="form-control bg-dark border-secondary text-light"
+                                  rows="6"
+                                  maxlength="5000"
+                                  required>{{ feedback.description }}</textarea>
+                    </div>
+
+                    <!-- Privacy Option -->
+                    <div class="p-3 rounded bg-dark border border-secondary">
+                        <div class="form-check form-switch m-0 d-flex align-items-center justify-content-between">
+                            <label class="form-check-label text-light fw-semibold small pe-2" for="privateToggle">
+                                <i class="bi bi-shield-lock me-1 text-warning"></i> Mark as Confidential / Private
+                            </label>
+                            <input class="form-check-input ms-0" type="checkbox" name="is_private" id="privateToggle" value="1" {% if feedback.is_private %}checked{% endif %} style="cursor: pointer; width: 2.5em; height: 1.3em;">
+                        </div>
+                        <div class="text-secondary small mt-2" style="font-size: 0.72rem;">
+                            Visible only to you and platform staff. Recommended for sensitive reports or vulnerability investigations.
+                        </div>
+                    </div>
+
+                    <!-- Attachment -->
+                    <div>
+                        <label class="form-label text-secondary small fw-semibold text-uppercase d-flex justify-content-between align-items-center">
+                            <span>Update / Replace Attachment (Optional)</span>
+                            <span class="text-secondary small font-monospace" style="font-size: 0.7rem;">PNG, JPG, PDF, TXT, ZIP &bull; MAX 10MB</span>
+                        </label>
+                        {% if feedback.attachment %}
+                            <div class="mb-2 p-2 rounded bg-dark border border-secondary small d-flex align-items-center justify-content-between">
+                                <span class="text-white-50"><i class="bi bi-paperclip me-1"></i>Current: <strong class="text-white">{{ feedback.attachment.name }}</strong></span>
+                                <a href="{{ feedback.attachment.url }}" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm py-0 px-2" style="font-size: 0.75rem;">View Current</a>
+                            </div>
+                        {% endif %}
+                        <input type="file"
+                               name="attachment"
+                               class="form-control bg-dark border-secondary text-light"
+                               accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.zip">
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center gap-2 pt-3 border-top border-secondary border-opacity-25 mt-2">
+                        <a href="{% url 'feedback' %}" class="btn btn-dark-custom">Cancel</a>
+                        <button type="submit" class="btn btn-green px-4 d-inline-flex align-items-center gap-1.5">
+                            <i class="bi bi-check2-circle"></i>
+                            <span>Save Changes</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

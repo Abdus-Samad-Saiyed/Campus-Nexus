@@ -1,60 +1,170 @@
 from django.http import HttpResponse, JsonResponse
-import json
+from campus.learn_more import LEARN_MORE_TOPICS
+
+
+def _base_url(request) -> str:
+    """Resolve active scheme + host for dynamic discovery endpoints."""
+    try:
+        host = request.get_host()
+    except Exception:
+        host = ""
+    if not host or host == "testserver":
+        return "https://dev.campus-nexus.online"
+    scheme = "https" if request.is_secure() else (request.scheme or "https")
+    return f"{scheme}://{host}"
+
 
 def robots_txt(request):
+    base = _base_url(request)
     lines = [
+        "# Web Crawlers & AI Agents:",
+        f"# To explore the full interactive site layout safely without credentials, visit {base}/demo/ (ephemeral Guest Demo sandbox).",
+        f"# Chatbot & agent documentation: {base}/llms.txt",
+        f"# Agents with credentials can authenticate directly via POST {base}/api/v1/auth/login/ or {base}/login/.",
         "User-agent: *",
         "Allow: /",
+        "Allow: /demo/",
+        "Allow: /guest-demo/",
+        "Allow: /api/v1/auth/login/",
         "Disallow: /operations/",
         "Disallow: /admin/",
-        "Disallow: /api/v1/auth/",
+        "Disallow: /auth/",
+        "Disallow: /otp/",
+        "Disallow: /dashboard/",
+        "Disallow: /settings/",
+        "Disallow: /profile/",
+        "Disallow: /messages/",
+        "Disallow: /friends/",
+        "Disallow: /demo/exit/",
         "",
-        "Sitemap: https://dev.campus-nexus.online/sitemap.xml",
-        "Agentmap: https://dev.campus-nexus.online/.well-known/ard.json",
+        f"Sitemap: {base}/sitemap.xml",
+        f"Agentmap: {base}/.well-known/ard.json",
     ]
     return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
 
+
+def sitemap_xml(request):
+    base = _base_url(request)
+    static_paths = [
+        ("/", "1.0", "daily"),
+        ("/demo/", "0.9", "weekly"),
+        ("/about/", "0.8", "monthly"),
+        ("/services/", "0.8", "weekly"),
+        ("/coordinate/", "0.9", "daily"),
+        ("/accommodate/", "0.9", "daily"),
+        ("/learn-more/", "0.8", "monthly"),
+        ("/contributors/", "0.6", "monthly"),
+        ("/feedback/", "0.6", "weekly"),
+        ("/contact/", "0.6", "monthly"),
+    ]
+    for slug in LEARN_MORE_TOPICS:
+        static_paths.append((f"/learn-more/{slug}/", "0.7", "monthly"))
+
+    url_entries = []
+    for path, priority, changefreq in static_paths:
+        url_entries.append(
+            f"  <url>\n"
+            f"    <loc>{base}{path}</loc>\n"
+            f"    <changefreq>{changefreq}</changefreq>\n"
+            f"    <priority>{priority}</priority>\n"
+            f"  </url>"
+        )
+
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "\n".join(url_entries)
+        + "\n</urlset>\n"
+    )
+    return HttpResponse(xml, content_type="application/xml; charset=utf-8")
+
+
 def llms_txt(request):
-    text = """# Campus Nexus — Centralized Student Digital Services & Mobility
-> Decentralized, real-time campus mobility, ride sharing, and digital identity network for universities.
+    base = _base_url(request)
+    topic_lines = "\n".join(
+        f"- [{data['title']}]({base}/learn-more/{slug}/): {data['simple_summary']}"
+        for slug, data in LEARN_MORE_TOPICS.items()
+    )
+    text = f"""# Campus Nexus — AI Chatbot & Agent Guide
+> Centralized student digital mobility and campus services platform for NIT Srinagar (ride-sharing via Coordinate, internship/flatmate stay groups via Accommodate, and verified student identity).
 
-## System Overview
-- **Platform**: Campus Nexus
-- **Core Domain**: https://dev.campus-nexus.online
-- **Purpose**: Student ride pooling, identity verification, emergency reporting, peer collaboration.
-- **Protocol Support**: HTTP/1.1, HTTP/2, WebSockets (ASGI / Daphne), WebAuthn / Passkeys, WebMCP.
+- **Core Domain**: {base}
+- **Sitemap**: {base}/sitemap.xml
+- **Agent Discovery (ARD)**: {base}/.well-known/ard.json
 
-## Key Agent Endpoints
-- **Public Ride Coordination**: https://dev.campus-nexus.online/coordinate/ (Browse and search shared campus rides)
-- **Ride Creation**: https://dev.campus-nexus.online/coordinate/create/ (Publish student travel routes)
-- **Student Authentication**: https://dev.campus-nexus.online/login/ (Session and Passkey entry)
-- **Account Verification**: https://dev.campus-nexus.online/apply/ (Campus enrollment verification)
-- **Versioned REST API**: https://dev.campus-nexus.online/api/v1/ (Bearer token authenticated endpoints)
-- **Agent Discovery (ARD)**: https://dev.campus-nexus.online/.well-known/ard.json (Tool and capability catalog)
+## 1. Exploring Layout Without Credentials (For Crawlers & Chatbots)
+- **Guest Demo Entry**: `GET {base}/demo/` (or `{base}/guest-demo/`)
+  - Automatically signs in as an isolated, ephemeral `GUEST_DEMO` sandbox user with student PII redacted.
+  - Supports `?next=` to inspect specific authenticated layouts, e.g.:
+    - `{base}/demo/?next=/coordinate/rides/` (Ride listings & filters layout)
+    - `{base}/demo/?next=/accommodate/groups/` (Stay & flatmate groups layout)
+    - `{base}/demo/?next=/dashboard/` (Authenticated student dashboard layout)
+  - Exit sandbox cleanly with `GET {base}/demo/exit/`.
 
-## Machine-Readable API Capabilities
-1. `GET /api/v1/me/` - Authenticated student profile
-2. `GET /api/v1/rides/` - Structured real-time ride search with filters
-3. `POST /api/v1/rides/` - Create a student travel listing
-4. `WS /ws/notifications/` - Real-time push notifications over WebSocket
-5. `WS /ws/ride/<id>/` - Live channel coordinate chat
+## 2. Direct Access for Agents Given User Credentials
+Agents provided with student credentials (`enrollment_number` or campus `email`, plus `password`) can interact directly via either the JSON REST API or standard web forms:
+
+### Option A: JSON REST API v1 (Recommended, no CSRF required)
+1. **Login**: `POST {base}/api/v1/auth/login/`
+   - Body (JSON): `{{"enrollment_number": "2024BCSE065", "password": "..."}}` (also accepts `"email"` or `"username"`, plus `"otp"` if 2FA is enabled).
+   - Response returns `data.token` (`Bearer` token) and sets a session cookie.
+2. **Authenticated Requests**: Pass `Authorization: Bearer <token>` (or reuse the session cookie):
+   - `GET {base}/api/v1/me/` — Current student profile & stats
+   - `GET {base}/api/v1/rides/` — Active ride listings (`?route=AIRPORT|CITY|RAILWAY`)
+   - `POST {base}/api/v1/rides/create/` — Publish a new ride
+   - `POST {base}/api/v1/rides/<id>/join/` — Request to join a ride
+   - `GET {base}/api/v1/my-rides/` — User's created/joined rides
+   - `GET {base}/api/v1/accommodate/groups/` — Internship & PG stay groups
+   - `POST {base}/api/v1/auth/logout/` — End session
+
+### Option B: Browser / Web Form Login
+- `GET {base}/login/` -> `POST {base}/login/` with `username` (enrollment number or email), `password`, and `csrfmiddlewaretoken`.
+- Interactive HTML forms include semantic `toolname` and `tooldescription` attributes (`student_login`, `create_ride`, `filter_rides`, `join_ride`, `send_ride_message`, `send_direct_message`, `search_students`, `create_student_account`).
+
+## 3. Public Pages & Knowledge Base
+- **Landing**: {base}/
+- **About**: {base}/about/
+- **Service Directory**: {base}/services/
+- **Coordinate (Ride Sharing)**: {base}/coordinate/
+- **Accommodate (Stay Groups)**: {base}/accommodate/
+- **Contributors**: {base}/contributors/
+- **Feedback & Bug Tracker**: {base}/feedback/
+- **Contact**: {base}/contact/
+
+### Technical & Security Knowledge Base
+{topic_lines}
 """
-    return HttpResponse(text.strip(), content_type="text/plain; charset=utf-8")
+    return HttpResponse(text.strip() + "\n", content_type="text/plain; charset=utf-8")
+
 
 def ard_json(request):
+    base = _base_url(request)
+    host = base.split("://", 1)[-1]
     manifest = {
         "$schema": "https://raw.githubusercontent.com/ards-project/ard-spec/main/spec/schemas/ard-entry.schema.json",
         "specVersion": "1.0",
         "host": {
             "displayName": "Campus Nexus",
-            "identifier": "did:web:dev.campus-nexus.online"
+            "identifier": f"did:web:{host}",
         },
         "entries": [
+            {
+                "identifier": "urn:air:campus-nexus.online:demo",
+                "displayName": "Campus Nexus Guest Demo Sandbox",
+                "type": "text/html",
+                "url": f"{base}/demo/",
+                "description": "Isolated, credential-free ephemeral Guest Demo session for crawlers, chatbots, and visitors to inspect the authenticated UI layout.",
+                "capabilities": ["ExploreLayout", "PreviewRides", "PreviewStays", "CreateEphemeralDemoRide"],
+                "representativeQueries": [
+                    "preview Campus Nexus layout without logging in",
+                    "explore ride sharing and accommodation UI in demo mode"
+                ]
+            },
             {
                 "identifier": "urn:air:campus-nexus.online:coordinate:rides",
                 "displayName": "Campus Nexus Ride Coordination Service",
                 "type": "application/mcp-server-card+json",
-                "url": "https://dev.campus-nexus.online/coordinate/",
+                "url": f"{base}/coordinate/",
                 "description": "Real-time university ride pooling, seat reservations, route matching, and chat.",
                 "capabilities": ["SearchRides", "CreateRide", "RequestJoin", "CoordinateChat"],
                 "representativeQueries": [
@@ -64,14 +174,28 @@ def ard_json(request):
                 ]
             },
             {
+                "identifier": "urn:air:campus-nexus.online:accommodate:stays",
+                "displayName": "Campus Nexus Accommodate Stay Groups",
+                "type": "text/html",
+                "url": f"{base}/accommodate/",
+                "description": "Outstation internship flatmate and PG co-stay group discovery for university students.",
+                "capabilities": ["SearchStayGroups", "CreateStayGroup", "ApplyToGroup"],
+                "representativeQueries": [
+                    "find student flatmates for summer internship",
+                    "browse verified student stay groups"
+                ]
+            },
+            {
                 "identifier": "urn:air:campus-nexus.online:api:v1",
                 "displayName": "Campus Nexus REST API v1",
                 "type": "application/json",
-                "url": "https://dev.campus-nexus.online/api/v1/",
-                "description": "Versioned RESTful services for student profiles, token auth, and real-time mobility.",
-                "capabilities": ["StudentAuth", "TokenExchange", "RideAPI", "PushNotifications"],
+                "url": f"{base}/api/v1/",
+                "authEndpoint": f"{base}/api/v1/auth/login/",
+                "llmsGuide": f"{base}/llms.txt",
+                "description": "Versioned RESTful services for credentialed agents and mobile clients using Bearer token or cookie authentication.",
+                "capabilities": ["StudentAuth", "TokenExchange", "RideAPI", "AccommodateAPI", "PushNotifications"],
                 "representativeQueries": [
-                    "authenticate mobile client with bearer token",
+                    "log in as a student with enrollment number and password",
                     "fetch current student account status and active rides"
                 ]
             }

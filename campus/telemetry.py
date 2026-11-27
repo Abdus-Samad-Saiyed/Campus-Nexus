@@ -223,11 +223,12 @@ class TrafficTelemetryMiddleware:
         return response
 
 
-def get_traffic_telemetry():
+def get_traffic_telemetry(period='7d'):
     """Retrieve lasting operational server traffic metrics across time intervals.
     
     Reads from durable `DailyTrafficMetric` and `PlatformRuntimeState` models,
     guaranteeing that historical numbers and uptime survive server restarts and crashes.
+    Supports selectable time windows: '7d', '1m', '3m', '6m', '1y', 'all'.
     """
     from accounts.models import AuditEvent, DailyTrafficMetric, PlatformRuntimeState, User
 
@@ -241,6 +242,23 @@ def get_traffic_telemetry():
     today_date = timezone.localdate()
     current_hour_str = f"{now.hour:02d}"
 
+    period_days_map = {
+        '7d': 7,
+        '1m': 30,
+        '30d': 30,
+        '3m': 90,
+        '90d': 90,
+        '6m': 180,
+        '180d': 180,
+        '1y': 365,
+        '365d': 365,
+        'all': None,
+        'lifetime': None,
+    }
+    normalized_period = period if period in period_days_map else '7d'
+    days_back = period_days_map.get(normalized_period)
+    start_date = (today_date - timedelta(days=days_back)) if days_back is not None else None
+
     try:
         today_metric = DailyTrafficMetric.objects.filter(date=today_date).first()
         requests_today = today_metric.total_requests if today_metric else 0
@@ -250,7 +268,7 @@ def get_traffic_telemetry():
         if today_metric and today_metric.hourly_requests:
             requests_last_hour = today_metric.hourly_requests.get(current_hour_str, 0)
 
-        # 7-day and 30-day windows
+        # 7-day and 30-day baseline windows
         seven_days_ago = today_date - timedelta(days=7)
         thirty_days_ago = today_date - timedelta(days=30)
 
@@ -264,7 +282,11 @@ def get_traffic_telemetry():
         )
         requests_30d = agg_30d['t'] or 0
 
-        agg_all = DailyTrafficMetric.objects.aggregate(t=Sum('total_requests'))
+        agg_all = DailyTrafficMetric.objects.aggregate(
+            t=Sum('total_requests'),
+            lat=Sum('total_latency_ms'),
+            peak=Max('peak_rps')
+        )
         total_requests = agg_all['t'] or 0
         if total_requests < requests_30d:
             total_requests = requests_30d
@@ -272,7 +294,7 @@ def get_traffic_telemetry():
         days_count = max(1, min(30, DailyTrafficMetric.objects.filter(date__gte=thirty_days_ago).count()))
         avg_daily_requests = round(requests_30d / days_count) if requests_30d > 0 else 0
 
-        # Latency calculation
+        # Default 30d/today latency
         if today_metric and today_metric.total_requests > 0:
             avg_latency = round(today_metric.total_latency_ms / today_metric.total_requests, 1)
         elif requests_30d > 0 and agg_30d['lat']:
@@ -280,11 +302,32 @@ def get_traffic_telemetry():
         else:
             avg_latency = 0.0
 
-        peak_rps = max(
-            today_metric.peak_rps if today_metric else 0,
-            agg_30d['peak'] or 0,
-            _BUFFER['peak_rps']
+        # Dynamic calculation matching user-selected time window
+        if start_date is not None:
+            period_qs = DailyTrafficMetric.objects.filter(date__gte=start_date)
+        else:
+            period_qs = DailyTrafficMetric.objects.all()
+
+        agg_period = period_qs.aggregate(
+            t=Sum('total_requests'),
+            lat=Sum('total_latency_ms'),
+            peak=Max('peak_rps')
         )
+        period_requests = agg_period['t'] or 0
+        if period_requests > 0 and agg_period['lat']:
+            period_avg_latency = round(agg_period['lat'] / period_requests, 1)
+        else:
+            period_avg_latency = avg_latency
+
+        # Selected window peak RPS (falls back to buffer if today included)
+        includes_today = (start_date is None or today_date >= start_date)
+        period_peak_rps = max(
+            today_metric.peak_rps if (today_metric and includes_today) else 0,
+            agg_period['peak'] or 0,
+            _BUFFER['peak_rps'] if includes_today else 0
+        )
+
+        peak_rps = period_peak_rps
 
         # Persistent platform uptime
         launch_state = PlatformRuntimeState.objects.filter(key='platform_initial_launch').first()
@@ -303,6 +346,8 @@ def get_traffic_telemetry():
         total_requests = requests_30d
         avg_daily_requests = requests_today
         avg_latency = 0.0
+        period_requests = requests_today
+        period_avg_latency = 0.0
         peak_rps = _BUFFER['peak_rps']
         uptime_seconds = int(time.time() - _PROCESS_START_TIME)
 
@@ -320,6 +365,9 @@ def get_traffic_telemetry():
     uptime_display = f"{max(0, uptime_seconds // 3600)}h {(uptime_seconds % 3600) // 60}m"
 
     return {
+        'selected_period': normalized_period,
+        'period_requests': period_requests,
+        'period_avg_latency': period_avg_latency,
         'requests_today': requests_today,
         'requests_last_hour': requests_last_hour,
         'requests_7d': requests_7d,

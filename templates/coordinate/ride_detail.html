@@ -344,7 +344,7 @@
                     </button>
                 </div>
                 {% endif %}
-                <div class="chat-container" id="ride-chat-box" data-ride-id="{{ ride.id }}" data-current-user="{{ request.user.enrollment_number }}">
+                <div class="chat-container" id="ride-chat-box" data-ride-id="{{ ride.id }}" data-current-user="{{ request.user.enrollment_number }}" data-chat-enabled="{% if is_guest_demo %}0{% elif is_participant or is_creator %}1{% else %}0{% endif %}">
                     <div class="chat-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                         <div class="d-flex align-items-center gap-2 flex-wrap">
                             <i class="bi bi-chat-dots-fill green-accent"></i>
@@ -364,7 +364,7 @@
                                     </button>
                                 </form>
                             {% endif %}
-                            <span id="chat-status" class="chat-status chat-status-disconnected">Connecting...</span>
+                            <span id="chat-status" class="chat-status chat-status-disconnected">{% if is_guest_demo %}Guest Demo (Read-Only){% elif not is_participant and not is_creator %}Join Ride to Chat{% else %}Connecting...{% endif %}</span>
                         </div>
                     </div>
 

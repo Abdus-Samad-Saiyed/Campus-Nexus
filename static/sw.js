@@ -1,7 +1,7 @@
 // Campus Nexus - Progressive Web App Service Worker
 // Provides Network-First navigation with offline fallback, asset caching, and Web Push notifications
 
-const CACHE_NAME = 'campus-nexus-v3';
+const CACHE_NAME = 'campus-nexus-v8';
 const PRECACHE_URLS = [
     '/offline/',
     '/static/img/pwa/icon-192x192.png',
@@ -98,7 +98,25 @@ self.addEventListener('fetch', function(event) {
         return;
     }
 
-    // 3. Static application assets: Stale-While-Revalidate for instant load + automatic freshness
+    // 3. Static scripts & styles: Network-First so UI, theme, and penance updates take effect immediately
+    if (url.origin === self.location.origin && (url.pathname.startsWith('/static/js/') || url.pathname.startsWith('/static/css/'))) {
+        event.respondWith(
+            fetch(request).then(function(networkResponse) {
+                if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+                    const responseClone = networkResponse.clone();
+                    caches.open(CACHE_NAME).then(function(cache) {
+                        cache.put(request, responseClone);
+                    });
+                }
+                return networkResponse;
+            }).catch(function() {
+                return caches.match(request);
+            })
+        );
+        return;
+    }
+
+    // 4. Other static application assets (images, icons, fonts): Stale-While-Revalidate
     if (url.origin === self.location.origin && url.pathname.startsWith('/static/')) {
         event.respondWith(
             caches.match(request).then(function(cachedResponse) {

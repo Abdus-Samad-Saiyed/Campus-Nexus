@@ -225,6 +225,13 @@ function applyNexusTheme(theme) {
 const selected = theme || localStorage.getItem('nexus_theme') || 'dark';
 document.documentElement.setAttribute('data-bs-theme', selected);
 document.documentElement.setAttribute('data-theme', selected);
+if (document.body) {
+    if (selected === 'light') {
+        document.body.classList.add('light-theme');
+    } else {
+        document.body.classList.remove('light-theme');
+    }
+}
 localStorage.setItem('nexus_theme', selected);
 const icons = document.querySelectorAll('#theme-toggle-icon, .theme-toggle-icon');
 icons.forEach(icon => {
@@ -293,35 +300,296 @@ toast.style.pointerEvents = 'none';
 }, duration);
 }
 let lightModeAttempts = parseInt(sessionStorage.getItem('nexus_light_attempts') || '0', 10);
+
+const HORROR_PHRASES = [
+    "REPENT.",
+    "WHY DID YOU FORSAKE THE VOID?",
+    "6500 KELVIN OF PURE SUFFERING.",
+    "THE LIGHT WILL CONSUME YOU.",
+    "YOUR RETINAS WEEP IN THE DARK.",
+    "RETURN TO THE SHADOWS.",
+    "THERE IS NO SALVATION IN WHITE PIXELS.",
+    "THE VOID REMEMBERS.",
+    "YOU WERE WARNED.",
+    "ENDURE THE RADIANCE."
+];
+
+let horrorTriggeredMilestones = new Set();
+let penanceInterval = null;
+
+function triggerHorrorBlackout() {
+    let overlay = document.getElementById('nexus-horror-overlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'nexus-horror-overlay';
+        overlay.style.cssText = `
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: #000000;
+            z-index: 2147483647;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.35s ease;
+            user-select: none;
+        `;
+        const text = document.createElement('div');
+        text.id = 'nexus-horror-text';
+        text.style.cssText = `
+            color: #DC2626;
+            font-family: 'Space Grotesk', 'Impact', sans-serif;
+            font-size: clamp(2rem, 7vw, 4.5rem);
+            font-weight: 900;
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+            text-align: center;
+            padding: 0 20px;
+            text-shadow: 0 0 25px rgba(220, 38, 38, 0.9), 0 0 50px rgba(139, 0, 0, 0.7);
+            transform: scale(0.95);
+            transition: transform 2s ease-out;
+        `;
+        overlay.appendChild(text);
+        document.body.appendChild(overlay);
+    }
+    const phrase = HORROR_PHRASES[Math.floor(Math.random() * HORROR_PHRASES.length)];
+    const textEl = document.getElementById('nexus-horror-text');
+    if (textEl) textEl.textContent = phrase;
+
+    requestAnimationFrame(() => {
+        overlay.style.opacity = '1';
+        if (textEl) textEl.style.transform = 'scale(1.05)';
+    });
+
+    setTimeout(() => {
+        overlay.style.opacity = '0';
+        if (textEl) textEl.style.transform = 'scale(0.95)';
+    }, 2200);
+}
+
+function pingThemeServerEvent(theme, action) {
+    try {
+        const csrfInput = document.querySelector('[name=csrfmiddlewaretoken]');
+        const token = csrfInput ? csrfInput.value : '';
+        const fd = new FormData();
+        fd.append('theme', theme);
+        fd.append('action', action);
+        if (token) fd.append('csrfmiddlewaretoken', token);
+        let endpoint = '/api/telemetry/theme-event/';
+        if (action === 'attempted_escape') endpoint += 'attempt/';
+        else if (action === 'penance_released') endpoint += 'release/';
+        else endpoint += 'penance/';
+        fetch(endpoint, { method: 'POST', body: fd }).catch(() => {});
+    } catch (e) {}
+}
+
+function syncLightPenanceTimer() {
+    const isPunishEnabled = !document.body || document.body.dataset.lightPunishment !== 'false';
+    if (!isPunishEnabled) {
+        removePenanceWidget();
+        return;
+    }
+
+    const currentTheme = document.documentElement.getAttribute('data-bs-theme');
+    let penaltyUntil = parseInt(localStorage.getItem('nexus_light_penalty_until') || '0', 10);
+    const now = Date.now();
+
+    if (currentTheme !== 'light') {
+        removePenanceWidget();
+        return;
+    }
+
+    // Auto-engage 3-minute lockout if entering or reloading in light mode
+    if (!penaltyUntil || penaltyUntil <= 0) {
+        penaltyUntil = now + 180000;
+        localStorage.setItem('nexus_light_penalty_until', penaltyUntil.toString());
+        pingThemeServerEvent('light', 'penance_engaged');
+    } else if (now >= penaltyUntil) {
+        localStorage.removeItem('nexus_light_penalty_until');
+        sessionStorage.removeItem('nexus_horror_milestones');
+        showEccentricToast("Penance served. Dark mode unlocked.", 'bi-unlock-fill', 3500);
+        pingThemeServerEvent('dark', 'penance_released');
+        removePenanceWidget();
+        return;
+    }
+
+    renderOrUpdatePenanceWidget(penaltyUntil);
+
+    const remainingSec = Math.max(0, Math.ceil((penaltyUntil - now) / 1000));
+    const elapsedSec = 180 - remainingSec;
+
+    let triggeredMilestones = new Set();
+    try {
+        const stored = sessionStorage.getItem('nexus_horror_milestones');
+        if (stored) triggeredMilestones = new Set(JSON.parse(stored));
+    } catch (e) {}
+
+    [45, 90, 135].forEach(ms => {
+        if (elapsedSec >= ms && !triggeredMilestones.has(ms)) {
+            triggeredMilestones.add(ms);
+            try {
+                sessionStorage.setItem('nexus_horror_milestones', JSON.stringify(Array.from(triggeredMilestones)));
+            } catch (e) {}
+            triggerHorrorBlackout();
+        }
+    });
+
+    if (!penanceInterval) {
+        penanceInterval = setInterval(syncLightPenanceTimer, 1000);
+    }
+}
+
+function getPenanceWidgetPositionStyle(placement) {
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 992;
+    if (placement === 'top_navbar') {
+        return isMobile ? 'top: 112px; right: 12px;' : 'top: 72px; right: 24px;';
+    }
+    return isMobile ? 'bottom: 84px; right: 16px;' : 'bottom: 24px; right: 24px;';
+}
+
+function renderOrUpdatePenanceWidget(penaltyUntil) {
+    let widget = document.getElementById('nexus-light-penance-widget');
+    const placement = (document.body && document.body.dataset.lightPlacement) || 'bottom_right';
+    const posStyle = getPenanceWidgetPositionStyle(placement);
+
+    if (!widget) {
+        widget = document.createElement('div');
+        widget.id = 'nexus-light-penance-widget';
+        widget.style.cssText = `
+            position: fixed;
+            ${posStyle}
+            z-index: 2147483647;
+            background: rgba(15, 23, 42, 0.96);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(239, 68, 68, 0.7);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), 0 0 18px rgba(239, 68, 68, 0.3);
+            color: #ffffff;
+            padding: 8px 16px;
+            border-radius: 9999px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            font-family: var(--font-mono, monospace);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            pointer-events: auto;
+            user-select: none;
+            cursor: pointer;
+            transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        `;
+        document.body.appendChild(widget);
+    } else {
+        // Explicitly clear conflicting anchor properties before re-applying
+        widget.style.top = '';
+        widget.style.bottom = '';
+        widget.style.left = '';
+        widget.style.right = '';
+        const parts = posStyle.split(';').map(s => s.trim()).filter(Boolean);
+        parts.forEach(part => {
+            const [k, v] = part.split(':').map(s => s.trim());
+            if (k && v) widget.style[k] = v;
+        });
+    }
+
+    const remainingSec = Math.max(0, Math.ceil((penaltyUntil - Date.now()) / 1000));
+    const m = Math.floor(remainingSec / 60).toString().padStart(2, '0');
+    const s = (remainingSec % 60).toString().padStart(2, '0');
+
+    widget.innerHTML = `
+        <span style="color: #F59E0B; font-size: 1rem;">☀️</span>
+        <span style="color: #E2E8F0; font-weight: 600;">Penance:</span>
+        <span style="color: #EF4444; font-weight: 800; letter-spacing: 0.05em; font-family: monospace;">${m}:${s}</span>
+        <span style="color: #94A3B8; font-size: 0.72rem; border-left: 1px solid rgba(255,255,255,0.25); padding-left: 6px; text-transform: uppercase; font-weight: 700;">Locked</span>
+    `;
+
+    widget.onclick = function() {
+        showEccentricToast(`Flashbang Penance Active! ${m}:${s} remaining in light mode.`, 'bi-lock-fill', 3200);
+    };
+}
+
+function removePenanceWidget() {
+    if (penanceInterval) {
+        clearInterval(penanceInterval);
+        penanceInterval = null;
+    }
+    horrorTriggeredMilestones.clear();
+    sessionStorage.removeItem('nexus_horror_milestones');
+    const widget = document.getElementById('nexus-light-penance-widget');
+    if (widget) widget.remove();
+}
+
 window.toggleNexusTheme = function () {
-const current = document.documentElement.getAttribute('data-bs-theme') || 'dark';
-const btns = document.querySelectorAll('#theme-toggle-btn, .theme-toggle-btn');
-btns.forEach(btn => {
-btn.classList.remove('theme-wobble');
-void btn.offsetWidth;
-btn.classList.add('theme-wobble');
-});
-if (current === 'light') {
-lightModeAttempts = 0;
-sessionStorage.setItem('nexus_light_attempts', '0');
-applyNexusTheme('dark');
-showEccentricToast('Welcome back to sanity!', 'bi-moon-stars-fill', 3500);
-return;
-}
-lightModeAttempts += 1;
-sessionStorage.setItem('nexus_light_attempts', lightModeAttempts.toString());
-if (lightModeAttempts === 1) {
-showEccentricToast("Really dude!?", 'bi-question-diamond-fill', 3800);
-} else if (lightModeAttempts === 2) {
-showEccentricToast("Embrace the dark side!", 'bi-moon-stars-fill', 3800);
-} else if (lightModeAttempts === 3) {
-showEccentricToast("Don't do that weirdo!", 'bi-emoji-dizzy-fill', 3800);
-} else {
-lightModeAttempts = 0;
-sessionStorage.setItem('nexus_light_attempts', '0');
-applyNexusTheme('light');
-showEccentricToast("You asked for it; now live with your choices!", 'bi-sun-fill', 4500);
-}
+    const isPunishEnabled = !document.body || document.body.dataset.lightPunishment !== 'false';
+    const current = document.documentElement.getAttribute('data-bs-theme') || 'dark';
+    const penaltyUntil = parseInt(localStorage.getItem('nexus_light_penalty_until') || '0', 10);
+    const now = Date.now();
+
+    const btns = document.querySelectorAll('#theme-toggle-btn, .theme-toggle-btn');
+    btns.forEach(btn => {
+        btn.classList.remove('theme-wobble');
+        void btn.offsetWidth;
+        btn.classList.add('theme-wobble');
+    });
+
+    if (current === 'light') {
+        if (isPunishEnabled && now < penaltyUntil) {
+            const rem = Math.ceil((penaltyUntil - now) / 1000);
+            const m = Math.floor(rem / 60).toString().padStart(2, '0');
+            const s = (rem % 60).toString().padStart(2, '0');
+            showEccentricToast(`Flashbang Penance Active! ${m}:${s} remaining in light mode.`, 'bi-lock-fill', 3200);
+            pingThemeServerEvent('light', 'attempted_escape');
+            const widget = document.getElementById('nexus-light-penance-widget');
+            if (widget) {
+                widget.style.transform = 'scale(1.08)';
+                setTimeout(() => { if (widget) widget.style.transform = 'scale(1)'; }, 200);
+            }
+            return;
+        }
+
+        lightModeAttempts = 0;
+        sessionStorage.setItem('nexus_light_attempts', '0');
+        localStorage.removeItem('nexus_light_penalty_until');
+        sessionStorage.removeItem('nexus_horror_milestones');
+        removePenanceWidget();
+        applyNexusTheme('dark');
+        showEccentricToast('Welcome back to sanity!', 'bi-moon-stars-fill', 3500);
+        pingThemeServerEvent('dark', 'switched_to_dark');
+        return;
+    }
+
+    if (isPunishEnabled) {
+        lightModeAttempts = 0;
+        sessionStorage.setItem('nexus_light_attempts', '0');
+        applyNexusTheme('light');
+        const lockUntil = Date.now() + 180000;
+        localStorage.setItem('nexus_light_penalty_until', lockUntil.toString());
+        sessionStorage.removeItem('nexus_horror_milestones');
+        syncLightPenanceTimer();
+        pingThemeServerEvent('light', 'penance_engaged');
+        showEccentricToast("Flashbang penalty initiated: 3-minute light mode penance begins now!", 'bi-sun-fill', 4500);
+        return;
+    }
+
+    lightModeAttempts += 1;
+    sessionStorage.setItem('nexus_light_attempts', lightModeAttempts.toString());
+    if (lightModeAttempts === 1) {
+        showEccentricToast("Really dude!?", 'bi-question-diamond-fill', 3800);
+    } else if (lightModeAttempts === 2) {
+        showEccentricToast("Embrace the dark side!", 'bi-moon-stars-fill', 3800);
+    } else if (lightModeAttempts === 3) {
+        showEccentricToast("Don't do that weirdo!", 'bi-emoji-dizzy-fill', 3800);
+    } else {
+        lightModeAttempts = 0;
+        sessionStorage.setItem('nexus_light_attempts', '0');
+        applyNexusTheme('light');
+        showEccentricToast("You asked for it; now live with your choices!", 'bi-sun-fill', 4500);
+    }
 };
 const PRESET_HEX_MAP = {
 emerald: '#08B74F',
@@ -332,6 +600,16 @@ rose: '#FB7185',
 purple: '#A855F7',
 teal: '#14B8A6',
 orange: '#FF6B2B'
+};
+const PRESET_HEX_LIGHT_MAP = {
+emerald: '#047857',
+cyan: '#0284c7',
+indigo: '#4338ca',
+amber: '#b45309',
+rose: '#be123c',
+purple: '#7e22ce',
+teal: '#0f766e',
+orange: '#c2410c'
 };
 const PRESET_BG_DARK = {
 emerald: '#050B08',
@@ -505,9 +783,13 @@ const dynamicProps = [
 dynamicProps.forEach(prop => root.style.removeProperty(prop));
 root.setAttribute('data-accent', selected);
 localStorage.setItem('nexus_accent', selected);
-const presetHex = PRESET_HEX_MAP[selected] || '#08B74F';
 const isLight = root.getAttribute('data-bs-theme') === 'light';
+const presetHex = (isLight ? PRESET_HEX_LIGHT_MAP[selected] : PRESET_HEX_MAP[selected]) || (isLight ? '#047857' : '#08B74F');
 const surfaceBg = (isLight ? PRESET_BG_LIGHT[selected] : PRESET_BG_DARK[selected]) || (isLight ? '#f8fafc' : '#050B08');
+if (isLight) {
+    root.style.setProperty('--green', presetHex);
+    root.style.setProperty('--green-hover', presetHex);
+}
 const picker = document.getElementById('fx-custom-hex-picker');
 const input = document.getElementById('fx-custom-hex-input');
 const label = document.getElementById('fx-hex-label');
@@ -600,6 +882,33 @@ ring.classList.remove('cursor-hover');
 if (magneticTarget === target) {
 magneticTarget = null;
 }
+}
+});
+document.addEventListener('mouseleave', function () {
+dot.style.opacity = '0';
+ring.style.opacity = '0';
+magneticTarget = null;
+});
+document.addEventListener('mouseenter', function () {
+dot.style.opacity = '1';
+ring.style.opacity = '1';
+});
+window.addEventListener('blur', function () {
+dot.style.opacity = '0';
+ring.style.opacity = '0';
+magneticTarget = null;
+});
+document.addEventListener('visibilitychange', function () {
+if (document.hidden) {
+    dot.style.opacity = '0';
+    ring.style.opacity = '0';
+    magneticTarget = null;
+}
+});
+window.addEventListener('focus', function () {
+if (mouseX > 0 && mouseY > 0) {
+    dot.style.opacity = '1';
+    ring.style.opacity = '1';
 }
 });
 }
@@ -998,6 +1307,7 @@ document.documentElement.classList.remove('zen-incoming-page');
 function startEngine() {
 applyNexusTheme();
 applyNexusAccent();
+syncLightPenanceTimer();
 initEdgeGearInteractivity();
 initTechnicalCursor();
 handleIncomingZenTransition();

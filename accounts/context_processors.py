@@ -52,6 +52,17 @@ def early_launch_context(request):
         request.headers.get('X-Nexus-App') == '1' or
         request.session.get('is_downloaded_app', False)
     )
+
+    try:
+        from accounts.models import PlatformRuntimeState
+        punish_enabled = PlatformRuntimeState.objects.filter(key='light_mode_punishment_enabled').values_list('value_text', flat=True).first()
+        if punish_enabled is None:
+            punish_enabled = 'true'
+        punish_placement = PlatformRuntimeState.objects.filter(key='light_mode_punishment_placement').values_list('value_text', flat=True).first() or 'bottom_right'
+    except Exception:
+        punish_enabled = 'true'
+        punish_placement = 'bottom_right'
+
     return {
         'is_guest_demo': is_guest_demo(request),
         'early_launch_mode': getattr(settings, 'EARLY_LAUNCH_MODE', False),
@@ -62,4 +73,6 @@ def early_launch_context(request):
         'session_idle_timeout': (14 * 86400) if is_app else getattr(settings, 'SESSION_IDLE_TIMEOUT', 14 * 86400),
         'is_downloaded_app': is_app,
         'app_remembered_user': request.COOKIES.get('nexus_app_remembered_user', ''),
+        'light_punishment_enabled': punish_enabled,
+        'light_punishment_placement': punish_placement,
     }

@@ -949,7 +949,16 @@ class ClientLoggingASGIWrapper:
                 protocol="http",
             )
             if desc_msg:
-                emit_console_log(desc_msg, status_code)
+                emit_console_log(
+                    desc_msg,
+                    status_code,
+                    protocol="http",
+                    server_time=server_time,
+                    enrollment=enrollment,
+                    name=name,
+                    path=path,
+                    method=method,
+                )
             return
 
         otp_info = (scope_ident.get("otp_info") if scope_ident else None) or (meta.get("otp_info") if 'meta' in locals() and isinstance(meta, dict) else None)

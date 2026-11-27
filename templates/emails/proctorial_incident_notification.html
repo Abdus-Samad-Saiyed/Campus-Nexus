@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.6; color: #1e293b; background: #f8fafc; margin: 0; padding: 24px; }
+    .container { max-width: 680px; margin: 0 auto; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+    .header { background: #0f172a; color: #ffffff; padding: 24px 28px; border-bottom: 3px solid #dc2626; }
+    .header h2 { margin: 0 0 6px 0; font-size: 1.25rem; letter-spacing: 0.02em; color: #f8fafc; text-transform: uppercase; }
+    .header .sub { font-size: 0.85rem; color: #94a3b8; font-family: monospace; }
+    .content { padding: 28px; }
+    .badge { display: inline-block; padding: 4px 10px; font-size: 0.8rem; font-weight: 700; border-radius: 4px; text-transform: uppercase; background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+    .info-table { width: 100%; border-collapse: collapse; margin: 18px 0 24px 0; font-size: 0.9rem; }
+    .info-table th, .info-table td { padding: 10px 14px; border: 1px solid #e2e8f0; text-align: left; }
+    .info-table th { background: #f1f5f9; color: #475569; width: 32%; font-weight: 600; }
+    .section-title { font-size: 0.95rem; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.04em; margin: 24px 0 10px 0; border-bottom: 2px solid #e2e8f0; padding-bottom: 4px; }
+    .statement-box { background: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #dc2626; padding: 16px; border-radius: 4px; font-size: 0.92rem; white-space: pre-wrap; color: #0f172a; }
+    .transcript-box { background: #0f172a; color: #e2e8f0; font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; font-size: 0.82rem; padding: 16px; border-radius: 6px; white-space: pre-wrap; max-height: 380px; overflow-y: auto; }
+    .footer { background: #f1f5f9; padding: 16px 28px; font-size: 0.78rem; color: #64748b; border-top: 1px solid #e2e8f0; }
+</style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h2>National Institute of Technology Srinagar</h2>
+        <div class="sub">Campus Nexus &bull; Formal Incident Report Dossier (Ref: {{ report.reference_id }})</div>
+    </div>
+    <div class="content">
+        <p style="margin-top: 0; font-size: 0.95rem;">
+            A formal misconduct incident report has been registered through the Campus Nexus student transit system and escalated for Proctorial Board review.
+        </p>
+
+        <div style="margin: 14px 0;">
+            <span class="badge">{% if report.get_category_display %}{{ report.get_category_display }}{% else %}{{ report.get_reason_category_display }}{% endif %}</span>
+        </div>
+
+        <table class="info-table">
+            <tr>
+                <th>Filing Reference</th>
+                <td><strong style="font-family: monospace;">{{ report.reference_id }}</strong></td>
+            </tr>
+            <tr>
+                <th>Filing Timestamp</th>
+                <td>{{ report.created_at|date:"Y-m-d H:i:s" }} IST</td>
+            </tr>
+            <tr>
+                <th>Reporting Student</th>
+                <td><strong>{{ report.reporter.enrollment_number }}</strong> ({{ report.reporter.get_full_name }})</td>
+            </tr>
+            <tr>
+                <th>Reported Student / Subject</th>
+                <td>
+                    {% if report.reported_user %}
+                        <strong style="color: #dc2626;">{{ report.reported_user.enrollment_number }}</strong> ({{ report.reported_user.get_full_name }})
+                    {% else %}
+                        <em>Entire Ride / Host Coordination</em>
+                    {% endif %}
+                </td>
+            </tr>
+            {% if report.ride %}
+            <tr>
+                <th>Associated Ride Session</th>
+                <td>Ride #{{ report.ride.id }} &bull; {{ report.ride.route_display }}</td>
+            </tr>
+            <tr>
+                <th>Ride Scheduled Departure</th>
+                <td>{{ report.ride.departure_time|date:"Y-m-d H:i" }} IST</td>
+            </tr>
+            {% else %}
+            <tr>
+                <th>Incident Context</th>
+                <td>Direct 1-on-1 Messages (Snapshot: {{ report.get_transcript_timeframe_display|default:"Evidentiary Snapshot" }})</td>
+            </tr>
+            {% endif %}
+        </table>
+
+        <div class="section-title">Evidentiary Incident Statement</div>
+        <div class="statement-box">{{ report.statement }}</div>
+
+        {% if report.transcript_snapshot %}
+            <div class="section-title">Timestamped Direct Message Transcript</div>
+            <div class="transcript-box">{{ report.transcript_snapshot }}</div>
+        {% elif report.include_chat_log and report.chat_transcript %}
+            <div class="section-title">Timestamped In-Ride Chat Transcript</div>
+            <div class="transcript-box">{{ report.chat_transcript }}</div>
+        {% endif %}
+    </div>
+    <div class="footer">
+        This is an automated transmission dispatched by Campus Nexus Security Services for the Institute Proctorial Board &amp; DSW. Platform staff do not arbitrate student disputes internally.
+    </div>
+</div>
+</body>
+</html>

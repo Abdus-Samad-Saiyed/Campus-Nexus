@@ -39,6 +39,8 @@ class PasskeyGraceAndVerificationTests(TestCase):
 
     def test_new_account_creation_early_launch_sets_30m_grace_window(self):
         """New account creation under Early Launch sets 30-minute grace window in session."""
+        from accounts.two_factor import create_phone_otp
+        _, raw_otp = create_phone_otp(phone_number='9876543220', email='new200@campus.edu', purpose='SIGNUP')
         with self.settings(EARLY_LAUNCH_MODE=True):
             resp = self.client.post(
                 reverse('apply_account') + '?mode=early',
@@ -47,6 +49,7 @@ class PasskeyGraceAndVerificationTests(TestCase):
                     'full_name': 'New Student',
                     'email': 'new200@campus.edu',
                     'phone_number': '9876543220',
+                    'phone_otp': raw_otp,
                     'password': 'StrongPassword@123',
                     'confirm_password': 'StrongPassword@123',
                     'gender': 'M',

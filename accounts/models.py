@@ -689,6 +689,18 @@ class PlatformFeedback(models.Model):
         ('GENERAL', 'General Feedback'),
     ]
 
+    MODULE_CHOICES = [
+        ('COORDINATE', 'COORDINATE (Rideshare)'),
+        ('ACCOMMODATE', 'ACCOMMODATE (Housing)'),
+        ('DIRECTORY', 'Student Directory'),
+        ('NOTICES', 'Notices & Announcements'),
+        ('CHAT', 'Direct Messages & Chat'),
+        ('AUTH', 'Authentication & Passkeys'),
+        ('UI_UX', 'User Interface & Themes'),
+        ('OPERATIONS', 'Operations & Platform'),
+        ('OTHER', 'General / Other'),
+    ]
+
     STATUS_CHOICES = [
         ('OPEN', 'Open'),
         ('IN_REVIEW', 'In Review'),
@@ -700,9 +712,12 @@ class PlatformFeedback(models.Model):
     submitter_name = models.CharField(max_length=100, blank=True)
     submitter_contact = models.CharField(max_length=100, blank=True)
     feedback_type = models.CharField(max_length=20, choices=FEEDBACK_TYPES, default='GENERAL')
+    module_category = models.CharField(max_length=30, choices=MODULE_CHOICES, default='OTHER')
+    is_private = models.BooleanField(default=False)
     title = models.CharField(max_length=200)
     description = models.TextField()
     system_info = models.CharField(max_length=255, blank=True)
+    attachment = models.FileField(upload_to='feedback_attachments/%Y/%m/', null=True, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='OPEN')
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -710,6 +725,19 @@ class PlatformFeedback(models.Model):
         ordering = ['-created_at']
         verbose_name = 'Platform Feedback'
         verbose_name_plural = 'Platform Feedback'
+
+    @property
+    def is_image_attachment(self) -> bool:
+        if not self.attachment:
+            return False
+        ext = self.attachment.name.lower().split('.')[-1]
+        return ext in ['png', 'jpg', 'jpeg', 'webp', 'gif']
+
+    @property
+    def is_pdf_attachment(self) -> bool:
+        if not self.attachment:
+            return False
+        return self.attachment.name.lower().endswith('.pdf')
 
     def __str__(self) -> str:
         return f"[{self.get_feedback_type_display()}] {self.title}"

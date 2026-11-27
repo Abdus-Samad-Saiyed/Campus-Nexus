@@ -5,8 +5,8 @@ from accounts.throttling import rate_limit
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Q, Count
-from django.http import HttpRequest, HttpResponse
-from django.shortcuts import redirect, render
+from django.http import HttpRequest, HttpResponse, HttpResponseForbidden, JsonResponse
+from django.shortcuts import redirect, render, get_object_or_404
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from accounts.models import Contributor, PlatformFeedback, User, log_audit_event
@@ -247,15 +247,31 @@ def _handle_feedback_post(request: HttpRequest, error_redirect: str = "feedback"
         submitter_name = submitter_name or "Anonymous Student"
         submitter_contact = submitter_contact or ""
 
+    attachment = request.FILES.get('attachment')
+    if attachment:
+        from accounts.utils import validate_uploaded_media
+        is_valid, err_msg = validate_uploaded_media(attachment)
+        if not is_valid:
+            messages.error(request, f"Attachment error: {err_msg}")
+            return redirect(error_redirect)
+
+    module_category = request.POST.get('module_category', 'OTHER').strip().upper()
+    if module_category not in dict(PlatformFeedback.MODULE_CHOICES):
+        module_category = 'OTHER'
+    is_private = request.POST.get('is_private') in ('1', 'true', 'on', True)
+
     feedback = PlatformFeedback.objects.create(
         user=attributed_user,
         reported_by=reported_by_user,
         submitter_name=submitter_name,
         submitter_contact=submitter_contact,
         feedback_type=feedback_type,
+        module_category=module_category,
+        is_private=is_private,
         title=title,
         description=description,
         system_info=system_info,
+        attachment=attachment,
         status="OPEN",
     )
 
@@ -301,6 +317,7 @@ def feedback_submit_view(request: HttpRequest, default_type: str = "GENERAL") ->
     return render(request, "nexus/feedback_submit.html", {
         "selected_type": selected_type,
         "feedback_types": PlatformFeedback.FEEDBACK_TYPES,
+        "module_choices": PlatformFeedback.MODULE_CHOICES,
     })
 
 
@@ -313,6 +330,13 @@ def feedback_view(request: HttpRequest) -> HttpResponse:
     # GET: Dedicated Searchable Bug & Feedback Tracker
     qs = PlatformFeedback.objects.all().order_by('-created_at')
 
+    # Privacy / Confidentiality gate:
+    if not (request.user.is_authenticated and (request.user.is_staff or request.user.is_superuser)):
+        if request.user.is_authenticated:
+            qs = qs.filter(Q(is_private=False) | Q(user=request.user) | Q(reported_by=request.user))
+        else:
+            qs = qs.filter(is_private=False)
+
     # Metrics
     total_count = qs.count()
     bugs_count = qs.filter(feedback_type='BUG').count()
@@ -323,6 +347,7 @@ def feedback_view(request: HttpRequest) -> HttpResponse:
     search_query = request.GET.get('q', '').strip()
     selected_type = request.GET.get('type', '').strip()
     selected_status = request.GET.get('status', '').strip()
+    selected_module = request.GET.get('module', '').strip().upper()
     view_filter = request.GET.get('view', '').strip()
 
     # User-centric metrics for authenticated user
@@ -365,12 +390,14 @@ def feedback_view(request: HttpRequest) -> HttpResponse:
     if selected_status and selected_status in dict(PlatformFeedback.STATUS_CHOICES):
         qs = qs.filter(status=selected_status)
 
-    paginator = Paginator(qs, 12)
-    page_number = request.GET.get('page', 1)
-    page_obj = paginator.get_page(page_number)
+    if selected_module and selected_module in dict(PlatformFeedback.MODULE_CHOICES):
+        qs = qs.filter(module_category=selected_module)
+
+    # Single-page infinite/smooth vertical scrolling instead of multi-page pagination
+    feedbacks_list = list(qs)
 
     return render(request, "nexus/feedback.html", {
-        "feedbacks": page_obj,
+        "feedbacks": feedbacks_list,
         "total_count": total_count,
         "bugs_count": bugs_count,
         "features_count": features_count,
@@ -379,12 +406,80 @@ def feedback_view(request: HttpRequest) -> HttpResponse:
         "search_query": search_query,
         "selected_type": selected_type,
         "selected_status": selected_status,
+        "selected_module": selected_module,
         "view_filter": view_filter,
         "my_stats": my_stats,
         "leaderboard": leaderboard,
         "feedback_types": PlatformFeedback.FEEDBACK_TYPES,
         "status_choices": PlatformFeedback.STATUS_CHOICES,
+        "module_choices": PlatformFeedback.MODULE_CHOICES,
         "is_admin": bool(request.user.is_authenticated and (request.user.is_staff or request.user.is_superuser)),
+    })
+
+
+@login_required
+def edit_feedback_view(request: HttpRequest, feedback_id: int) -> HttpResponse:
+    """Allow author or staff to edit an existing open bug or feedback report."""
+    feedback = get_object_or_404(PlatformFeedback, pk=feedback_id)
+    is_staff_admin = bool(request.user.is_staff or request.user.is_superuser)
+    is_author = bool(feedback.user == request.user or feedback.reported_by == request.user)
+
+    if not (is_staff_admin or is_author):
+        return HttpResponseForbidden("Permission denied: You can only edit your own feedback reports.")
+
+    if feedback.status == 'RESOLVED' and not is_staff_admin:
+        messages.error(request, "Resolved reports cannot be modified.")
+        return redirect('feedback')
+
+    if request.method == "POST":
+        title = request.POST.get("title", "").strip()
+        description = request.POST.get("description", "").strip()
+        module_category = request.POST.get("module_category", "OTHER").strip().upper()
+        is_private = request.POST.get("is_private") in ("1", "true", "on", True)
+
+        if not title or not description:
+            messages.error(request, "Title and description cannot be blank.")
+            return render(request, "nexus/feedback_edit.html", {
+                "feedback": feedback,
+                "module_choices": PlatformFeedback.MODULE_CHOICES,
+                "feedback_types": PlatformFeedback.FEEDBACK_TYPES,
+            })
+
+        if module_category not in dict(PlatformFeedback.MODULE_CHOICES):
+            module_category = "OTHER"
+
+        attachment = request.FILES.get('attachment')
+        if attachment:
+            from accounts.utils import validate_uploaded_media
+            is_valid, err_msg = validate_uploaded_media(attachment)
+            if not is_valid:
+                messages.error(request, f"Attachment error: {err_msg}")
+                return render(request, "nexus/feedback_edit.html", {
+                    "feedback": feedback,
+                    "module_choices": PlatformFeedback.MODULE_CHOICES,
+                    "feedback_types": PlatformFeedback.FEEDBACK_TYPES,
+                })
+            feedback.attachment = attachment
+
+        feedback.title = title
+        feedback.description = description
+        feedback.module_category = module_category
+        feedback.is_private = is_private
+        feedback.save()
+
+        log_audit_event(
+            event_type="FEEDBACK_EDITED",
+            actor_enrollment=request.user.enrollment_number,
+            description=f"User {request.user.enrollment_number} edited feedback #{feedback.id}: {title[:80]}",
+            target_id=str(feedback.id),
+        )
+        messages.success(request, f"Report #{feedback.id} updated successfully.")
+        return redirect('feedback')
+
+    return render(request, "nexus/feedback_edit.html", {
+        "feedback": feedback,
+        "module_choices": PlatformFeedback.MODULE_CHOICES,
+        "feedback_types": PlatformFeedback.FEEDBACK_TYPES,
     })
 
 
@@ -396,4 +491,48 @@ def contact_view(request: HttpRequest) -> HttpResponse:
 def offline_view(request: HttpRequest) -> HttpResponse:
     """Offline fallback page for Progressive Web App when network disconnects."""
     return render(request, "offline.html")
+
+
+from django.views.decorators.csrf import csrf_exempt
+
+
+@csrf_exempt
+def log_theme_event(request: HttpRequest) -> HttpResponse:
+    """Log client-side theme transitions and light mode penance protocol lockouts into server telemetry."""
+    if request.method != "POST":
+        return JsonResponse({"status": "ignored"}, status=405)
+    theme = request.POST.get("theme") or request.GET.get("theme") or "dark"
+    action = request.POST.get("action") or request.GET.get("action") or "toggle"
+    return JsonResponse({"status": "logged", "theme": theme, "action": action})
+
+
+@login_required
+@require_POST
+def log_passkey_telemetry(request: HttpRequest) -> HttpResponse:
+    """Record client-side WebAuthn passkey registration errors for device/browser diagnostics."""
+    import json as _json
+    import logging as _logging
+
+    payload = {}
+    if request.body:
+        try:
+            payload = _json.loads(request.body.decode("utf-8"))
+        except Exception:
+            payload = {}
+
+    error_name = str(payload.get("error_name") or "UnknownError")[:80]
+    platform = str(payload.get("platform") or "Unknown")[:40]
+    error_message = str(payload.get("error_message") or "")[:180]
+    ua_summary = str(payload.get("user_agent") or request.META.get("HTTP_USER_AGENT", ""))[:160]
+
+    _logging.getLogger("django.request").warning(
+        "WebAuthn passkey registration failed: user=%s error_name=%s platform=%s msg=%s ua=%s",
+        getattr(request.user, "enrollment_number", request.user.pk),
+        error_name,
+        platform,
+        error_message,
+        ua_summary,
+    )
+    return JsonResponse({"status": "logged", "error_name": error_name, "platform": platform})
+
 

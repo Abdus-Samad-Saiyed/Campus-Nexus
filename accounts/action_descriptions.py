@@ -43,6 +43,7 @@ IGNORED_PREFIXES = (
     "/.well-known/",
     "/cdn-cgi/",
     "/__debug__/",
+    "/api/v1/notifications/push/",
 )
 
 IGNORED_EXTENSIONS = (
@@ -167,8 +168,12 @@ def resolve_action_narrative(
         return TIER_AUTH, "Requested biometric passkey registration challenge"
     if p_lower.startswith("/auth/passkey/register/verify/"):
         return TIER_AUTH, "Enrolled new biometric passkey credential"
-    if p_lower.startswith("/auth/passkey/step-up/"):
+    if p_lower.startswith(("/auth/passkey/step-up/", "/auth/passkey/step-up-verify/")):
         return TIER_AUTH, "Verified biometric passkey for high-security profile modification"
+    if p_lower.startswith("/applications/") and "/approve/" in p_lower:
+        return TIER_ADMIN, "Approved student KYC application"
+    if p_lower.startswith("/announcements/") and "/acknowledge/" in p_lower:
+        return TIER_SOCIAL, "Acknowledged campus-wide announcement"
     if p_lower.startswith("/otp/verify-security/"):
         return TIER_AUTH, "Verified SMS OTP code for security step-up"
     if "/passkey/" in p_lower and "/delete/" in p_lower:
@@ -300,6 +305,15 @@ def resolve_action_narrative(
                 return TIER_COMMUTE, "Submitted accommodation / flatmate listing"
             return TIER_COMMUTE, "Opened accommodation listing form"
         return TIER_COMMUTE, "Browsed accommodation & flatmate listings"
+
+    if p_lower.startswith("/api/telemetry/passkey-error"):
+        return TIER_ALERT, "Reported client-side WebAuthn passkey enrollment failure"
+    if p_lower.startswith("/api/telemetry/theme-event"):
+        if "attempt" in p_lower:
+            return TIER_ALERT, "Attempted unauthorized escape during Light Mode Penance Lockout"
+        if "release" in p_lower:
+            return TIER_COMMUTE, "Completed 3-minute penance: Restored Dark Mode"
+        return TIER_ALERT, "Triggered Light Mode Penance Protocol (3-minute theme switch lockout active)"
 
     if p_lower.startswith("/report-bug/"):
         if method == "POST":

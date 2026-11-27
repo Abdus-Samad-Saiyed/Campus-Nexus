@@ -14,6 +14,48 @@
         </a>
     </div>
 
+    <!-- Pending Join Requests (Sent by You) -->
+    {% if pending_join_requests %}
+    <div class="mb-5">
+        <h5 class="fw-bold mb-3 text-white d-flex align-items-center gap-2">
+            <i class="bi bi-hourglass-split text-warning"></i>
+            <span>Pending Join Requests</span>
+            <span class="badge bg-warning-subtle text-warning font-monospace" style="font-size: 0.72rem;">{{ pending_join_requests|length }} PENDING</span>
+        </h5>
+        <div class="row g-3">
+            {% for req in pending_join_requests %}
+                <div class="col-md-6 col-lg-4">
+                    <div class="glass p-4 h-100 d-flex flex-column justify-content-between border-warning border-opacity-25">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="badge bg-warning-subtle text-warning">Awaiting Host</span>
+                                <span class="text-secondary small">{{ req.ride.departure_time|date:"M j, H:i" }}</span>
+                            </div>
+                            <h5 class="fw-bold mb-1">{{ req.ride.route_display }}</h5>
+                            <p class="text-secondary small mb-3">
+                                Host: <strong>{% if req.ride.creator.get_full_name %}{{ req.ride.creator.get_full_name }} ({{ req.ride.creator.enrollment_number }}){% else %}{{ req.ride.creator.enrollment_number }}{% endif %}</strong>
+                                &middot; {{ req.ride.participant_count }}/{{ req.ride.total_spots }} spots
+                            </p>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 pt-2 border-top border-secondary border-opacity-25">
+                            <a href="{% url 'ride_detail' req.ride.id %}" class="btn btn-outline-secondary btn-sm flex-grow-1">
+                                <i class="bi bi-eye me-1"></i> View Ride
+                            </a>
+                            <form method="POST" action="{% url 'cancel_join_request' req.ride.id %}" class="m-0">
+                                {% csrf_token %}
+                                <input type="hidden" name="next" value="{% url 'my_rides' %}">
+                                <button type="submit" class="btn btn-outline-danger btn-sm" title="Withdraw Join Request">
+                                    <i class="bi bi-x-circle me-1"></i> Withdraw
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
     <!-- Active / Upcoming Rides -->
     <div class="mb-5">
         <h5 class="fw-bold mb-3 text-white">

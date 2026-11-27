@@ -439,8 +439,11 @@ class RideIncidentReport(models.Model):
     ]
 
     STATUS_CHOICES = [
-        ('ESCALATED', 'Escalated to Institute'),
+        ('ESCALATED', 'Pending Review'),
         ('FORWARDED', 'Forwarded to Proctorial Board'),
+        ('ACTION_TAKEN', 'Action Taken & Strike Applied'),
+        ('WARNING_ISSUED', 'Official Warning Issued'),
+        ('DISMISSED', 'Dismissed as Unfounded'),
         ('RESOLVED', 'Inquiry Resolved'),
     ]
 
@@ -455,6 +458,11 @@ class RideIncidentReport(models.Model):
     escalated_to_institute = models.BooleanField(default=True)
     institute_case_number = models.CharField(max_length=50, blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='ESCALATED')
+    admin_decision = models.CharField(max_length=40, blank=True)
+    admin_reason = models.TextField(blank=True)
+    resolved_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='resolved_incidents')
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    strike_applied = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

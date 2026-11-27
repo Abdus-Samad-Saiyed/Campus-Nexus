@@ -565,9 +565,7 @@ p, span, h1, h2, h3, h4, h5, h6, a, label, div {
     }
 
     /* Keep the top bar focused on alerts and the navigation drawer. */
-    .navbar-mobile-actions .pwa-install-pinned-btn,
-    .navbar-mobile-actions .theme-toggle-btn,
-    .navbar-mobile-actions button[data-bs-target="#uiSettingsModal"] { display: none !important; }
+    .navbar-mobile-actions .pwa-install-pinned-btn { display: none !important; }
 
     /* Reduce costly blur and decorative glow on phones while retaining the visual theme. */
     .glass, .navbar-custom, .nexus-popdown-banner {
@@ -967,3 +965,189 @@ html {
     border: 1px solid #e2e8f0 !important;
     color: #1e293b !important;
 }
+
+/* Light Theme Contrast & Surface Corrections (Photos 1-6 & Bug #16) */
+[data-bs-theme="light"] .bg-black,
+[data-bs-theme="light"] .bg-black.bg-opacity-40,
+[data-bs-theme="light"] .bg-black.bg-opacity-30,
+[data-bs-theme="light"] .bg-black.bg-opacity-25,
+[data-bs-theme="light"] .bg-black.bg-opacity-20,
+[data-theme="light"] .bg-black,
+[data-theme="light"] .bg-black.bg-opacity-40,
+[data-theme="light"] .bg-black.bg-opacity-30,
+[data-theme="light"] .bg-black.bg-opacity-25,
+[data-theme="light"] .bg-black.bg-opacity-20 {
+    background-color: rgba(0, 0, 0, 0.03) !important;
+    border-color: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+
+[data-bs-theme="light"] .bg-black .text-white,
+[data-bs-theme="light"] .bg-black.bg-opacity-40 .text-white,
+[data-bs-theme="light"] .bg-black.bg-opacity-30 .text-white,
+[data-theme="light"] .bg-black .text-white,
+[data-theme="light"] .bg-black.bg-opacity-40 .text-white,
+[data-theme="light"] .bg-black.bg-opacity-30 .text-white {
+    color: #0f172a !important;
+}
+
+[data-bs-theme="light"] .bg-dark,
+[data-theme="light"] .bg-dark {
+    background-color: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+}
+
+[data-bs-theme="light"] .bg-black,
+[data-theme="light"] .bg-black,
+body.light-theme .bg-black,
+[data-bs-theme="light"] [class*="bg-black"],
+[data-theme="light"] [class*="bg-black"],
+body.light-theme [class*="bg-black"] {
+    background-color: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+}
+
+[data-bs-theme="light"] .user-avatar-nav,
+[data-bs-theme="light"] .rounded-circle.bg-dark,
+[data-theme="light"] .user-avatar-nav,
+[data-theme="light"] .rounded-circle.bg-dark,
+body.light-theme .user-avatar-nav,
+body.light-theme .rounded-circle.bg-dark {
+    background-color: #ecfdf5 !important;
+    color: #047857 !important;
+    border-color: #10b981 !important;
+}
+
+[data-bs-theme="light"] .rounded-circle.bg-dark *,
+[data-theme="light"] .rounded-circle.bg-dark *,
+body.light-theme .rounded-circle.bg-dark * {
+    color: #047857 !important;
+}
+
+[data-bs-theme="light"] .badge.bg-success,
+[data-theme="light"] .badge.bg-success,
+body.light-theme .badge.bg-success {
+    background-color: #047857 !important;
+    color: #ffffff !important;
+    border: 1px solid #047857 !important;
+}
+
+[data-bs-theme="light"] .badge.bg-success *,
+[data-theme="light"] .badge.bg-success *,
+body.light-theme .badge.bg-success * {
+    color: #ffffff !important;
+}
+
+#backToTopBtn {
+    background-color: #047857 !important;
+    color: #ffffff !important;
+    border: none !important;
+    transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+#backToTopBtn:hover {
+    background-color: #065f46 !important;
+    color: #ffffff !important;
+    transform: translateY(-3px);
+}
+
+[data-bs-theme="light"] .btn-outline-green,
+[data-theme="light"] .btn-outline-green,
+body.light-theme .btn-outline-green,
+[data-bs-theme="light"] .btn-outline-green *,
+[data-theme="light"] .btn-outline-green *,
+body.light-theme .btn-outline-green * {
+    color: #047857 !important;
+    border-color: #047857 !important;
+    background-color: rgba(4, 120, 87, 0.08) !important;
+}
+
+[data-bs-theme="light"] .btn-outline-green:hover,
+[data-theme="light"] .btn-outline-green:hover,
+body.light-theme .btn-outline-green:hover,
+[data-bs-theme="light"] .btn-outline-green:hover *,
+[data-theme="light"] .btn-outline-green:hover *,
+body.light-theme .btn-outline-green:hover * {
+    color: #ffffff !important;
+    background-color: #047857 !important;
+}
+
+[data-bs-theme="light"] .btn-icon-nav,
+[data-theme="light"] .btn-icon-nav,
+body.light-theme .btn-icon-nav {
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    background-color: #f1f5f9 !important;
+}
+
+[data-bs-theme="light"] .btn-icon-nav .bi,
+[data-theme="light"] .btn-icon-nav .bi,
+body.light-theme .btn-icon-nav .bi,
+[data-bs-theme="light"] .btn-icon-nav .green-accent,
+[data-theme="light"] .btn-icon-nav .green-accent,
+body.light-theme .btn-icon-nav .green-accent {
+    color: #047857 !important;
+}
+
+[data-bs-theme="light"] .btn-icon-nav:hover,
+[data-theme="light"] .btn-icon-nav:hover,
+body.light-theme .btn-icon-nav:hover {
+    color: #047857 !important;
+    background-color: #e2e8f0 !important;
+}
+
+[data-bs-theme="light"] .green-accent,
+[data-bs-theme="light"] a.green-accent,
+[data-bs-theme="light"] i.green-accent,
+[data-bs-theme="light"] span.green-accent,
+[data-theme="light"] .green-accent,
+[data-theme="light"] a.green-accent,
+[data-theme="light"] i.green-accent,
+[data-theme="light"] span.green-accent,
+body.light-theme .green-accent,
+body.light-theme a.green-accent,
+body.light-theme i.green-accent,
+body.light-theme span.green-accent {
+    color: #047857 !important;
+    -webkit-text-fill-color: #047857 !important;
+}
+
+/* Symmetrical Mobile Sub-bar Layout (Bug #25) */
+@media (max-width: 991.98px) {
+    .navbar-mobile-layer-2 > div {
+        display: flex !important;
+        gap: 8px !important;
+        width: 100% !important;
+    }
+    .navbar-mobile-layer-2 > div > * {
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
+    }
+    .navbar-mobile-layer-2 > div > .dropdown > button,
+    .navbar-mobile-layer-2 > div > a {
+        width: 100% !important;
+        justify-content: center !important;
+        text-align: center !important;
+    }
+}
+
+/* Wide Viewport Navbar Containment & Apply Button (Bug #15) */
+@media (min-width: 992px) {
+    .navbar-custom > .container-fluid {
+        max-width: 100% !important;
+        overflow: visible !important;
+    }
+    .navbar-utility-bar {
+        flex-shrink: 0 !important;
+    }
+}
+
+/* Services Dropdown Full Row Navigation (Bug #23) */
+.services-mega-footer {
+    display: flex !important;
+    width: 100% !important;
+    cursor: pointer !important;
+}
+

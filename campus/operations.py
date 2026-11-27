@@ -11,6 +11,7 @@ Implements Phase 7 & Phase 8 capabilities:
 import csv
 import datetime
 import json
+import logging
 import os
 import platform
 import threading
@@ -25,18 +26,24 @@ from django.contrib.sessions.models import Session
 from django.contrib import messages
 from django.views.decorators.http import require_POST
 from django.db import connection, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Q, F
 from django.http import HttpRequest, HttpResponse, JsonResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 from accounts.models import (
     AccountApplication,
     Announcement,
     AnnouncementReceipt,
     AuditEvent,
+    DirectMessageReport,
     PhysicalVerificationRequest,
     PlatformFeedback,
+    PlatformRuntimeState,
+    UserPlatformSession,
     log_audit_event,
 )
 from coordinate.models import (
@@ -85,6 +92,13 @@ def _is_superuser(user) -> bool:
 def operational_dashboard(request: HttpRequest) -> HttpResponse:
     """Operational Overview Dashboard with advanced telemetry, usage analytics, charts, and queues."""
     now = timezone.now()
+    tab = request.GET.get('tab', 'overview').strip().lower()
+    if tab not in ('overview', 'safety', 'feedback', 'accounts', 'governance'):
+        tab = 'overview'
+
+    period = request.GET.get('period', '7d').strip().lower()
+    if period not in ('7d', '1m', '3m', '6m', '1y', 'all'):
+        period = '7d'
 
     # User Metrics
     total_users = User.objects.count()
@@ -141,30 +155,73 @@ def operational_dashboard(request: HttpRequest) -> HttpResponse:
             pass
     unique_active_users_count = len(active_user_ids)
 
-    # Time-series analytics (Last 7 Days) for Chart.js graphical visualizations
+    # Time-series analytics parameterised by user-selected period
     days_labels = []
     user_growth_series = []
     ride_creation_series = []
-
     today = now.date()
-    for i in range(6, -1, -1):
-        d = today - timedelta(days=i)
-        day_str = d.strftime("%b %d")
-        days_labels.append(day_str)
 
-        d_start = timezone.make_aware(datetime.datetime.combine(d, datetime.time.min))
-        d_end = timezone.make_aware(datetime.datetime.combine(d, datetime.time.max))
+    period_start_dt = None
+    if period == '7d':
+        period_start_dt = now - timedelta(days=7)
+    elif period == '1m':
+        period_start_dt = now - timedelta(days=30)
+    elif period == '3m':
+        period_start_dt = now - timedelta(days=90)
+    elif period == '6m':
+        period_start_dt = now - timedelta(days=180)
+    elif period == '1y':
+        period_start_dt = now - timedelta(days=365)
 
-        u_count = User.objects.filter(date_joined__gte=d_start, date_joined__lte=d_end).count()
-        r_count = RideRequest.objects.filter(created_at__gte=d_start, created_at__lte=d_end).count()
+    ride_period_filter = Q(created_at__gte=period_start_dt) if period_start_dt else Q()
 
-        user_growth_series.append(u_count)
-        ride_creation_series.append(r_count)
+    if period == '7d':
+        for i in range(6, -1, -1):
+            d = today - timedelta(days=i)
+            day_str = d.strftime("%b %d")
+            days_labels.append(day_str)
+            d_start = timezone.make_aware(datetime.datetime.combine(d, datetime.time.min))
+            d_end = timezone.make_aware(datetime.datetime.combine(d, datetime.time.max))
+            user_growth_series.append(User.objects.filter(date_joined__gte=d_start, date_joined__lte=d_end).count())
+            ride_creation_series.append(RideRequest.objects.filter(created_at__gte=d_start, created_at__lte=d_end).count())
+    elif period == '1m':
+        for i in range(29, -1, -1):
+            d = today - timedelta(days=i)
+            day_str = d.strftime("%b %d") if (i % 5 == 0 or i == 0) else d.strftime("%d")
+            days_labels.append(day_str)
+            d_start = timezone.make_aware(datetime.datetime.combine(d, datetime.time.min))
+            d_end = timezone.make_aware(datetime.datetime.combine(d, datetime.time.max))
+            user_growth_series.append(User.objects.filter(date_joined__gte=d_start, date_joined__lte=d_end).count())
+            ride_creation_series.append(RideRequest.objects.filter(created_at__gte=d_start, created_at__lte=d_end).count())
+    elif period in ('3m', '6m'):
+        num_weeks = 12 if period == '3m' else 26
+        for w in range(num_weeks - 1, -1, -1):
+            w_end = today - timedelta(days=w * 7)
+            w_start = w_end - timedelta(days=6)
+            days_labels.append(w_start.strftime("%b %d"))
+            dt_start = timezone.make_aware(datetime.datetime.combine(w_start, datetime.time.min))
+            dt_end = timezone.make_aware(datetime.datetime.combine(w_end, datetime.time.max))
+            user_growth_series.append(User.objects.filter(date_joined__gte=dt_start, date_joined__lte=dt_end).count())
+            ride_creation_series.append(RideRequest.objects.filter(created_at__gte=dt_start, created_at__lte=dt_end).count())
+    else:  # '1y' or 'all'
+        for m in range(11, -1, -1):
+            target_date = today - timedelta(days=m * 30)
+            m_start = target_date.replace(day=1)
+            days_labels.append(m_start.strftime("%b %y"))
+            if m_start.month == 12:
+                next_month = m_start.replace(year=m_start.year + 1, month=1, day=1)
+            else:
+                next_month = m_start.replace(month=m_start.month + 1, day=1)
+            dt_start = timezone.make_aware(datetime.datetime.combine(m_start, datetime.time.min))
+            dt_end = timezone.make_aware(datetime.datetime.combine(next_month - timedelta(days=1), datetime.time.max))
+            user_growth_series.append(User.objects.filter(date_joined__gte=dt_start, date_joined__lte=dt_end).count())
+            ride_creation_series.append(RideRequest.objects.filter(created_at__gte=dt_start, created_at__lte=dt_end).count())
 
-    # Route Popularity Breakdown
+    # Route Popularity Breakdown filtered by period
     route_choices_dict = dict(RideRequest.ROUTE_CHOICES)
     routes_qs = (
         RideRequest.objects
+        .filter(ride_period_filter)
         .values("route")
         .annotate(total=Count("id"))
         .order_by("-total")[:6]
@@ -175,11 +232,12 @@ def operational_dashboard(request: HttpRequest) -> HttpResponse:
         route_labels = ["Hazratbal", "Lal Chowk", "Airport", "Railway Station"]
         route_series = [0, 0, 0, 0]
 
-    # Hourly Departure Distribution (06:00 to 22:00) via database aggregation
+    # Hourly Departure Distribution (06:00 to 22:00) filtered by period
     from django.db.models.functions import ExtractHour
     hourly_buckets = [0] * 24
     hourly_counts = (
         RideRequest.objects
+        .filter(ride_period_filter)
         .annotate(h=ExtractHour("departure_time"))
         .values("h")
         .annotate(total=Count("id"))
@@ -190,6 +248,18 @@ def operational_dashboard(request: HttpRequest) -> HttpResponse:
             hourly_buckets[h] = row["total"]
     hourly_labels = [f"{h:02d}:00" for h in range(6, 23)]
     hourly_series = [hourly_buckets[h] for h in range(6, 23)]
+
+    # Status distribution filtered by period for the doughnut chart
+    chart_active_rides = RideRequest.objects.filter(status__in=["OPEN", "FULL"]).filter(ride_period_filter).count()
+    chart_full_rides = RideRequest.objects.filter(status="FULL").filter(ride_period_filter).count()
+    chart_completed_rides = RideRequest.objects.filter(status="COMPLETED").filter(ride_period_filter).count()
+    chart_cancelled_rides = RideRequest.objects.filter(status="CANCELLED").filter(ride_period_filter).count()
+    chart_status_series = [
+        max(0, chart_active_rides - chart_full_rides),
+        chart_full_rides,
+        chart_completed_rides,
+        chart_cancelled_rides
+    ]
 
     # Server Load & Runtime Telemetry
     db_latency_ms = 0.0
@@ -225,22 +295,33 @@ def operational_dashboard(request: HttpRequest) -> HttpResponse:
         .order_by("-created_at")[:10]
     )
 
-    # Incident Escalations to Institute Proctorial Board
+    # Incident Escalations: Coordinate Ride Incidents & Direct Message Reports
     incident_reports = (
         RideIncidentReport.objects
         .select_related("reporter", "reported_user", "ride")
-        .order_by("-created_at")[:10]
+        .order_by("-created_at")[:50]
     )
     incidents_count = RideIncidentReport.objects.count()
+
+    dm_incident_reports = (
+        DirectMessageReport.objects
+        .select_related("reporter", "reported_user")
+        .order_by("-created_at")[:50]
+    )
+    dm_reports_count = DirectMessageReport.objects.count()
+    pending_dm_reports_count = DirectMessageReport.objects.filter(status='PENDING').count()
+    total_safety_reports_count = incidents_count + dm_reports_count
 
     # Community Feedback & Bug Reports Queue
     feedback_entries = (
         PlatformFeedback.objects
-        .select_related("user")
-        .order_by("-created_at")[:10]
+        .select_related("user", "reported_by")
+        .order_by("-created_at")[:150]
     )
     feedback_count = PlatformFeedback.objects.count()
     open_feedback_count = PlatformFeedback.objects.filter(status="OPEN").count()
+    in_review_feedback_count = PlatformFeedback.objects.filter(status="IN_REVIEW").count()
+    resolved_feedback_count = PlatformFeedback.objects.filter(status="RESOLVED").count()
 
     # Physical In-Person Verification Queue
     physical_verifications = (
@@ -259,10 +340,24 @@ def operational_dashboard(request: HttpRequest) -> HttpResponse:
     # Recent Audit Events
     audit_events = AuditEvent.objects.order_by("-timestamp")[:25]
 
+    # Platform settings & proctorial routing
+    proctorial_routing_to = PlatformRuntimeState.objects.filter(key='proctorial_routing_to').values_list('value_text', flat=True).first() or 'asaiyed_2024bcse065@nitsri.ac.in'
+    proctorial_routing_cc = PlatformRuntimeState.objects.filter(key='proctorial_routing_cc').values_list('value_text', flat=True).first() or ''
+    proctorial_routing_bcc = PlatformRuntimeState.objects.filter(key='proctorial_routing_bcc').values_list('value_text', flat=True).first() or ''
+
+    light_punishment_enabled = PlatformRuntimeState.objects.filter(key='light_mode_punishment_enabled').values_list('value_text', flat=True).first()
+    if light_punishment_enabled is None:
+        light_punishment_enabled = 'true'
+
+    light_punishment_placement = PlatformRuntimeState.objects.filter(key='light_mode_punishment_placement').values_list('value_text', flat=True).first() or 'bottom_right'
+
     return render(
         request,
         "nexus/operations_dashboard.html",
         {
+            # Navigation / Compartmentalization State
+            "active_tab": tab,
+            "active_period": period,
             # Core Counts
             "total_users": total_users,
             "verified_users": verified_users,
@@ -283,15 +378,27 @@ def operational_dashboard(request: HttpRequest) -> HttpResponse:
             "unique_active_users_count": unique_active_users_count,
             "total_reviews": total_reviews,
             "submitted_complaints": submitted_complaints,
+            # Platform Governance & Routing
+            "proctorial_routing_to": proctorial_routing_to,
+            "proctorial_routing_cc": proctorial_routing_cc,
+            "proctorial_routing_bcc": proctorial_routing_bcc,
+            "light_punishment_enabled": light_punishment_enabled,
+            "light_punishment_placement": light_punishment_placement,
             # Server Telemetry & Traffic Counters
             "server_telemetry": server_telemetry,
-            "traffic_telemetry": get_traffic_telemetry(),
-            # Queues
+            "traffic_telemetry": get_traffic_telemetry(period=period),
+            # Queues & Safety
             "incident_reports": incident_reports,
             "incidents_count": incidents_count,
+            "dm_incident_reports": dm_incident_reports,
+            "dm_reports_count": dm_reports_count,
+            "pending_dm_reports_count": pending_dm_reports_count,
+            "total_safety_reports_count": total_safety_reports_count,
             "feedback_entries": feedback_entries,
             "feedback_count": feedback_count,
             "open_feedback_count": open_feedback_count,
+            "in_review_feedback_count": in_review_feedback_count,
+            "resolved_feedback_count": resolved_feedback_count,
             "audit_events": audit_events,
             "total_audit_count": AuditEvent.objects.count(),
             "physical_verifications": physical_verifications,
@@ -305,7 +412,7 @@ def operational_dashboard(request: HttpRequest) -> HttpResponse:
             "hourly_labels_json": json.dumps(hourly_labels),
             "hourly_series_json": json.dumps(hourly_series),
             "status_labels_json": json.dumps(["Open", "Full", "Completed", "Cancelled"]),
-            "status_series_json": json.dumps([active_rides - full_rides, full_rides, completed_rides, cancelled_rides]),
+            "status_series_json": json.dumps(chart_status_series),
             "chart_days_labels": days_labels,
             "chart_user_growth": user_growth_series,
             "chart_ride_creation": ride_creation_series,
@@ -314,7 +421,7 @@ def operational_dashboard(request: HttpRequest) -> HttpResponse:
             "chart_hourly_labels": hourly_labels,
             "chart_hourly_series": hourly_series,
             "chart_status_labels": ["Open", "Full", "Completed", "Cancelled"],
-            "chart_status_series": [active_rides - full_rides, full_rides, completed_rides, cancelled_rides],
+            "chart_status_series": chart_status_series,
         },
     )
 
@@ -687,6 +794,20 @@ def admin_resolve_physical_verification(request: HttpRequest, request_id: int) -
             target_id=str(pvr.id),
         )
         messages.info(request, f"Physical verification request for {pvr.user.enrollment_number} rejected.")
+
+    elif action in ('verify_dismiss_or_sync', 'dismiss'):
+        pvr.status = 'VERIFIED'
+        pvr.verified_by = request.user
+        pvr.resolution_notes = notes or 'Resolved out-of-band / administrative desk synchronization.'
+        pvr.resolved_at = timezone.now()
+        pvr.save()
+        log_audit_event(
+            event_type='PHYSICAL_VERIFICATION_DISMISSED',
+            actor_enrollment=request.user.enrollment_number,
+            description=f"Admin closed physical verification for {pvr.user.enrollment_number} (resolved out-of-band)",
+            target_id=str(pvr.id),
+        )
+        messages.success(request, f"Physical verification request for {pvr.user.enrollment_number} marked resolved.")
 
     return redirect('operational_dashboard')
 
@@ -1407,3 +1528,313 @@ def admin_delete_announcement(request: HttpRequest, announcement_id: int) -> Htt
 
     messages.warning(request, f"Announcement #{announcement_id} ('{title}') was permanently deleted.")
     return redirect('admin_announcements')
+
+
+def dispatch_proctorial_escalation_email(report: Any) -> None:
+    """Send formal incident dossier to configured Proctorial Board routing."""
+    to_val = PlatformRuntimeState.objects.filter(key='proctorial_routing_to').values_list('value_text', flat=True).first() or 'asaiyed_2024bcse065@nitsri.ac.in'
+    cc_val = PlatformRuntimeState.objects.filter(key='proctorial_routing_cc').values_list('value_text', flat=True).first() or ''
+    bcc_val = PlatformRuntimeState.objects.filter(key='proctorial_routing_bcc').values_list('value_text', flat=True).first() or ''
+
+    import re
+    to_list = [addr.strip() for addr in re.split(r'[,;]+', to_val) if addr.strip()]
+    cc_list = [addr.strip() for addr in re.split(r'[,;]+', cc_val) if addr.strip()]
+    bcc_list = [addr.strip() for addr in re.split(r'[,;]+', bcc_val) if addr.strip()]
+
+    if not to_list:
+        to_list = ['asaiyed_2024bcse065@nitsri.ac.in']
+
+    try:
+        from django.core.mail import EmailMultiAlternatives
+        from django.template.loader import render_to_string
+        subject = f"[Proctorial Escalation] Formal Incident Dossier Ref: {report.reference_id}"
+        text_body = render_to_string('emails/proctorial_incident_notification.txt', {'report': report})
+        html_body = render_to_string('emails/proctorial_incident_notification.html', {'report': report})
+
+        email_msg = EmailMultiAlternatives(
+            subject=subject,
+            body=text_body,
+            from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'security@campus-nexus.online'),
+            to=to_list,
+            cc=cc_list if cc_list else None,
+            bcc=bcc_list if bcc_list else None,
+        )
+        email_msg.attach_alternative(html_body, 'text/html')
+        email_msg.send(fail_silently=True)
+    except Exception as e:
+        logger.warning("Failed to dispatch proctorial escalation email: %s", e)
+
+
+def dispatch_incident_reporter_email(report: Any) -> None:
+    """Send formal adjudication outcome email to the incident reporter."""
+    if report.reporter and report.reporter.email:
+        try:
+            from django.core.mail import EmailMultiAlternatives
+            from django.template.loader import render_to_string
+            subject = f"[Campus Nexus] Update on Incident Report Ref: {report.reference_id}"
+            text_body = render_to_string('emails/incident_status_update_reporter.txt', {'report': report})
+            html_body = render_to_string('emails/incident_status_update_reporter.html', {'report': report})
+
+            email_msg = EmailMultiAlternatives(
+                subject=subject,
+                body=text_body,
+                from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', 'security@campus-nexus.online'),
+                to=[report.reporter.email],
+            )
+            email_msg.attach_alternative(html_body, 'text/html')
+            email_msg.send(fail_silently=True)
+        except Exception as e:
+            logger.warning("Failed to dispatch incident update email to reporter: %s", e)
+
+
+@login_required
+@user_passes_test(_is_staff_or_superuser)
+@require_POST
+def resolve_incident_report(request: HttpRequest, report_id: int) -> HttpResponse:
+    """Make a formal platform decision on an incident report.
+    
+    Applies optional strikes / sanctions only when validated by admin,
+    dispatches a formal outcome email to the reporter, and logs audit trail.
+    """
+    report = get_object_or_404(RideIncidentReport, id=report_id)
+    decision = request.POST.get('decision', '').strip()
+    reason_preset = request.POST.get('reason_preset', '').strip()
+    custom_remarks = request.POST.get('custom_remarks', '').strip()
+    apply_strike = request.POST.get('apply_strike') in ('1', 'true', 'on', True)
+
+    full_reason = f"{reason_preset}: {custom_remarks}".strip(": ") if reason_preset and custom_remarks else (custom_remarks or reason_preset or "Administrative review completed.")
+
+    decision_status_map = {
+        'ESCALATE_PROCTORIAL': 'FORWARDED',
+        'UPHOLD_WITH_STRIKE': 'ACTION_TAKEN',
+        'OFFICIAL_WARNING': 'WARNING_ISSUED',
+        'DISMISSED_UNFOUNDED': 'DISMISSED',
+        'MUTUALLY_RESOLVED': 'RESOLVED',
+    }
+    new_status = decision_status_map.get(decision, 'RESOLVED')
+
+    # Apply strike only if explicitly chosen by admin and target student exists
+    if apply_strike and report.reported_user:
+        User.objects.filter(id=report.reported_user.id).update(
+            behavior_reports=F('behavior_reports') + 1
+        )
+        report.strike_applied = True
+
+    report.status = new_status
+    report.admin_decision = decision
+    report.admin_reason = full_reason
+    report.resolved_by = request.user
+    report.resolved_at = timezone.now()
+    report.save()
+
+    log_audit_event(
+        event_type="INCIDENT_RESOLVED",
+        actor_enrollment=request.user.enrollment_number,
+        description=f"Admin {request.user.enrollment_number} decided {decision} on Incident {report.reference_id} (strike_applied={report.strike_applied})",
+        target_id=report.reference_id,
+    )
+
+    if decision == 'ESCALATE_PROCTORIAL':
+        dispatch_proctorial_escalation_email(report)
+
+    # Dispatch status update email to the reporter (issuer)
+    dispatch_incident_reporter_email(report)
+
+    messages.success(request, f"Incident {report.reference_id} processed: Outcome '{report.get_status_display()}'. Reporter has been notified via email.")
+    return redirect(f"{reverse('operational_dashboard')}?tab=safety")
+
+
+@login_required
+@user_passes_test(_is_staff_or_superuser)
+@require_POST
+def admin_resolve_dm_report(request: HttpRequest, report_id: int) -> HttpResponse:
+    """Make a formal platform decision on a Direct Message misconduct report."""
+    report = get_object_or_404(DirectMessageReport, id=report_id)
+    decision = request.POST.get('decision', '').strip()
+    reason_preset = request.POST.get('reason_preset', '').strip()
+    custom_remarks = request.POST.get('custom_remarks', '').strip()
+    apply_strike = request.POST.get('apply_strike') in ('1', 'true', 'on', True)
+
+    full_reason = f"{reason_preset}: {custom_remarks}".strip(": ") if reason_preset and custom_remarks else (custom_remarks or reason_preset or "Administrative review completed.")
+
+    decision_status_map = {
+        'ESCALATE_PROCTORIAL': 'INVESTIGATING',
+        'UPHOLD_WITH_STRIKE': 'RESOLVED',
+        'OFFICIAL_WARNING': 'RESOLVED',
+        'DISMISSED_UNFOUNDED': 'DISMISSED',
+        'MUTUALLY_RESOLVED': 'RESOLVED',
+    }
+    new_status = decision_status_map.get(decision, 'RESOLVED')
+
+    # Apply strike only if explicitly chosen by admin and target student exists
+    if apply_strike and report.reported_user:
+        User.objects.filter(id=report.reported_user.id).update(
+            behavior_reports=F('behavior_reports') + 1
+        )
+
+    report.status = new_status
+    report.admin_notes = f"[Decision: {decision}] {full_reason}"
+    report.save()
+
+    log_audit_event(
+        event_type="DM_REPORT_RESOLVED",
+        actor_enrollment=request.user.enrollment_number,
+        description=f"Admin {request.user.enrollment_number} decided {decision} on DM Report {report.reference_id} (apply_strike={apply_strike})",
+        target_id=report.reference_id,
+    )
+
+    if decision == 'ESCALATE_PROCTORIAL':
+        dispatch_proctorial_escalation_email(report)
+
+    dispatch_incident_reporter_email(report)
+
+    messages.success(request, f"DM Report {report.reference_id} processed: Outcome '{report.get_status_display()}'. Reporter has been notified via email.")
+    return redirect(f"{reverse('operational_dashboard')}?tab=safety")
+
+
+@login_required
+@user_passes_test(_is_staff_or_superuser)
+@require_POST
+def admin_update_feedback_status(request: HttpRequest, feedback_id: int) -> HttpResponse:
+    """Update feedback / bug status between OPEN, IN_REVIEW, and RESOLVED."""
+    feedback = get_object_or_404(PlatformFeedback, pk=feedback_id)
+    new_status = request.POST.get('status', '').strip().upper()
+    if new_status in ('OPEN', 'IN_REVIEW', 'RESOLVED'):
+        old_status = feedback.status
+        feedback.status = new_status
+        feedback.save(update_fields=['status'])
+        log_audit_event(
+            event_type="FEEDBACK_STATUS_UPDATED",
+            actor_enrollment=request.user.enrollment_number,
+            description=f"Admin {request.user.enrollment_number} moved feedback #{feedback.id} from {old_status} to {new_status}",
+            target_id=str(feedback.id),
+        )
+        messages.success(request, f"Feedback #{feedback.id} status updated to {feedback.get_status_display()}.")
+    else:
+        messages.error(request, "Invalid feedback status selected.")
+    next_url = request.POST.get('next') or request.GET.get('next')
+    if next_url:
+        return redirect(next_url)
+    return redirect(f"{reverse('operational_dashboard')}?tab=feedback")
+
+
+@login_required
+@user_passes_test(_is_staff_or_superuser)
+@require_POST
+def update_proctorial_routing(request: HttpRequest) -> HttpResponse:
+    """Update primary To, CC, and BCC recipient lists for proctorial escalations."""
+    to_str = request.POST.get('proctorial_routing_to', '').strip()
+    cc_str = request.POST.get('proctorial_routing_cc', '').strip()
+    bcc_str = request.POST.get('proctorial_routing_bcc', '').strip()
+
+    if not to_str:
+        to_str = 'asaiyed_2024bcse065@nitsri.ac.in'
+
+    PlatformRuntimeState.objects.update_or_create(
+        key='proctorial_routing_to',
+        defaults={'value_text': to_str, 'timestamp': timezone.now()}
+    )
+    PlatformRuntimeState.objects.update_or_create(
+        key='proctorial_routing_cc',
+        defaults={'value_text': cc_str, 'timestamp': timezone.now()}
+    )
+    PlatformRuntimeState.objects.update_or_create(
+        key='proctorial_routing_bcc',
+        defaults={'value_text': bcc_str, 'timestamp': timezone.now()}
+    )
+
+    log_audit_event(
+        event_type="PROCTORIAL_ROUTING_UPDATED",
+        actor_enrollment=request.user.enrollment_number,
+        description=f"Updated proctorial dispatch: To={to_str}, CC={cc_str}, BCC={bcc_str}",
+        target_id="PROCTORIAL_ROUTING",
+    )
+    messages.success(request, "Proctorial escalation email routing addresses successfully updated.")
+    return redirect(f"{reverse('operational_dashboard')}?tab=governance")
+
+
+@login_required
+@user_passes_test(_is_staff_or_superuser)
+@require_POST
+def admin_reset_user_password(request: HttpRequest) -> HttpResponse:
+    """Admin tool to unlock a locked-out student account and set a temporary password."""
+    enrollment = request.POST.get('enrollment_number', '').strip().upper()
+    new_pw = request.POST.get('new_password', '').strip()
+    unlock_only = request.POST.get('unlock_only') in ('1', 'true', 'on', True)
+
+    target_user = User.objects.filter(enrollment_number=enrollment).first()
+    if not target_user:
+        messages.error(request, f"Student account with enrollment '{enrollment}' was not found.")
+        return redirect('operational_dashboard')
+
+    if target_user.is_superuser and not request.user.is_superuser:
+        messages.error(request, "Permission denied: Staff cannot reset superuser passwords.")
+        return redirect('operational_dashboard')
+
+    # Unlock account & reset failed attempts
+    target_user.is_active = True
+    if hasattr(target_user, 'failed_login_attempts'):
+        target_user.failed_login_attempts = 0
+    if hasattr(target_user, 'lockout_until'):
+        target_user.lockout_until = None
+
+    if not unlock_only:
+        if not new_pw:
+            import secrets
+            new_pw = f"Nexus#{secrets.token_hex(4).upper()}!"
+        target_user.set_password(new_pw)
+
+    target_user.save()
+
+    # Flush active sessions
+    UserPlatformSession.objects.filter(user=target_user).delete()
+    if getattr(target_user, 'current_session_key', None):
+        for k in target_user.current_session_key.split(','):
+            k = k.strip()
+            if k:
+                Session.objects.filter(session_key=k).delete()
+        target_user.current_session_key = ''
+        target_user.save(update_fields=['current_session_key'])
+
+    log_audit_event(
+        event_type="ADMIN_PASSWORD_RESET",
+        actor_enrollment=request.user.enrollment_number,
+        target_id=target_user.enrollment_number,
+        description=f"Admin {request.user.enrollment_number} unlocked account and {'reset password' if not unlock_only else 'cleared lockouts'} for {target_user.enrollment_number}",
+    )
+
+    if unlock_only:
+        messages.success(request, f"Account {target_user.enrollment_number} ({target_user.get_full_name()}) unlocked successfully. Login failure counters reset.")
+    else:
+        messages.success(request, f"Password for {target_user.enrollment_number} reset to: '{new_pw}'. Share this temporary credential securely with the student.")
+    return redirect(f"{reverse('operational_dashboard')}?tab=accounts")
+
+
+@login_required
+@user_passes_test(_is_staff_or_superuser)
+@require_POST
+def update_light_mode_punishment_settings(request: HttpRequest) -> HttpResponse:
+    """Admin configuration for light mode 3-minute punishment lockout."""
+    enabled = request.POST.get('punishment_enabled') in ('1', 'true', 'on', True)
+    placement = request.POST.get('punishment_placement', 'bottom_right').strip()
+    if placement not in ('bottom_right', 'top_navbar'):
+        placement = 'bottom_right'
+
+    PlatformRuntimeState.objects.update_or_create(
+        key='light_mode_punishment_enabled',
+        defaults={'value_text': 'true' if enabled else 'false', 'timestamp': timezone.now()}
+    )
+    PlatformRuntimeState.objects.update_or_create(
+        key='light_mode_punishment_placement',
+        defaults={'value_text': placement, 'timestamp': timezone.now()}
+    )
+
+    log_audit_event(
+        event_type="LIGHT_PUNISHMENT_SETTINGS_UPDATED",
+        actor_enrollment=request.user.enrollment_number,
+        description=f"Admin updated light punishment: enabled={enabled}, placement={placement}",
+        target_id="LIGHT_PUNISHMENT",
+    )
+    messages.success(request, f"Light mode punishment settings updated (Enabled: {enabled}, Placement: {placement}).")
+    return redirect(f"{reverse('operational_dashboard')}?tab=governance")
+

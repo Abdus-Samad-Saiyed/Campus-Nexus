@@ -142,6 +142,11 @@ def enter_guest_demo(request):
         "Welcome to Campus Nexus Guest Demo! Student personal data and timings are redacted. "
         "Test bookings you create are stored in an isolated, ephemeral sandbox."
     )
+    next_url = request.GET.get('next', '').strip()
+    if next_url:
+        from django.utils.http import url_has_allowed_host_and_scheme
+        if url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+            return redirect(next_url)
     return redirect('ride_list')
 
 

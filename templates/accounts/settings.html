@@ -862,6 +862,8 @@ async function requestContactSecurityOtp(btn) {
 }
 
 // Passkey Registration & Verification
+let _pendingPasskeyAfterStepUp = false;
+
 async function registerWebAuthnPasskey() {
     const statusDiv = document.getElementById('passkeyRegStatus');
     if (!statusDiv) return;
@@ -875,6 +877,11 @@ async function registerWebAuthnPasskey() {
         return;
     }
 
+    const isMac = /Macintosh|Mac OS X/i.test(navigator.userAgent);
+    const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const isAndroid = /Android/i.test(navigator.userAgent);
+    const platformLabel = isAndroid ? 'Android' : (isIos ? 'iOS' : (isMac ? 'macOS' : 'Desktop/Other'));
+
     try {
         const chalRes = await fetch("{% url 'passkey_reg_challenge' %}");
         if (!chalRes.ok) {
@@ -883,6 +890,7 @@ async function registerWebAuthnPasskey() {
                 statusDiv.className = 'small mt-2 text-warning font-monospace';
                 statusDiv.textContent = errData.error || 'Recent re-authentication required. Enter OTP below first.';
                 if (errData.requires_step_up) {
+                    _pendingPasskeyAfterStepUp = true;
                     const secOtpContainer = document.getElementById('securityOtpContainer');
                     if (secOtpContainer) secOtpContainer.classList.remove('d-none');
                     const secOtpInput = document.getElementById('securityOtpInput');
@@ -899,9 +907,6 @@ async function registerWebAuthnPasskey() {
         const challengeBytes = Uint8Array.from(atob(chalData.challenge.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
         const userIdBytes = new TextEncoder().encode(chalData.user_id);
 
-        const isMac = /Macintosh|Mac OS X/i.test(navigator.userAgent);
-        const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-        const isAndroid = /Android/i.test(navigator.userAgent);
         statusDiv.textContent = isMac
             ? 'Touch Touch ID sensor on your Mac keyboard...'
             : (isIos ? 'Verify using Face ID or Touch ID...' : (isAndroid ? 'Verify with your phone fingerprint or screen lock...' : 'Touch fingerprint sensor or verify with Windows Hello...'));
@@ -917,7 +922,7 @@ async function registerWebAuthnPasskey() {
             : false;
 
         const authSelection = { residentKey: 'preferred', userVerification: 'preferred' };
-        if ((isMac || isIos) && isPlatformAvailable) {
+        if ((isMac || isIos || isAndroid) && isPlatformAvailable) {
             authSelection.authenticatorAttachment = 'platform';
         }
 
@@ -929,22 +934,47 @@ async function registerWebAuthnPasskey() {
             };
         });
 
-        const credential = await navigator.credentials.create({
-            publicKey: {
-                challenge: challengeBytes,
-                rp: rpConfig,
-                user: { id: userIdBytes, name: chalData.user_name, displayName: chalData.display_name },
-                pubKeyCredParams: [
-                    { type: 'public-key', alg: -7 },
-                    { type: 'public-key', alg: -257 },
-                    { type: 'public-key', alg: -8 },
-                ],
-                authenticatorSelection: authSelection,
-                excludeCredentials: excludeList,
-                attestation: 'none',
-                timeout: 60000,
+        let credential;
+        try {
+            credential = await navigator.credentials.create({
+                publicKey: {
+                    challenge: challengeBytes,
+                    rp: rpConfig,
+                    user: { id: userIdBytes, name: chalData.user_name, displayName: chalData.display_name },
+                    pubKeyCredParams: [
+                        { type: 'public-key', alg: -7 },
+                        { type: 'public-key', alg: -257 },
+                        { type: 'public-key', alg: -8 },
+                    ],
+                    authenticatorSelection: authSelection,
+                    excludeCredentials: excludeList,
+                    attestation: 'none',
+                    timeout: 60000,
+                }
+            });
+        } catch (firstErr) {
+            if (authSelection.authenticatorAttachment) {
+                const fallbackSelection = { residentKey: 'preferred', userVerification: 'preferred' };
+                credential = await navigator.credentials.create({
+                    publicKey: {
+                        challenge: challengeBytes,
+                        rp: rpConfig,
+                        user: { id: userIdBytes, name: chalData.user_name, displayName: chalData.display_name },
+                        pubKeyCredParams: [
+                            { type: 'public-key', alg: -7 },
+                            { type: 'public-key', alg: -257 },
+                            { type: 'public-key', alg: -8 },
+                        ],
+                        authenticatorSelection: fallbackSelection,
+                        excludeCredentials: excludeList,
+                        attestation: 'none',
+                        timeout: 60000,
+                    }
+                });
+            } else {
+                throw firstErr;
             }
-        });
+        }
 
         if (!credential) throw new Error('Passkey creation cancelled.');
 
@@ -987,9 +1017,26 @@ async function registerWebAuthnPasskey() {
     } catch (err) {
         statusDiv.className = 'small mt-2 text-danger font-monospace';
         const msg = err.message || '';
-        if (msg.includes('credential manager') || msg.includes('NotReadableError') || msg.includes('UnknownError')) {
+        const name = err.name || 'Error';
+        try {
+            const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || '{{ csrf_token }}';
+            fetch("{% url 'log_passkey_telemetry' %}", {
+                method: 'POST',
+                keepalive: true,
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
+                body: JSON.stringify({
+                    error_name: name,
+                    error_message: msg.slice(0, 180),
+                    platform: platformLabel,
+                    user_agent: (navigator.userAgent || '').slice(0, 160),
+                }),
+            }).catch(() => {});
+        } catch (e) {}
+        if (msg.includes('credential manager') || msg.includes('NotReadableError') || msg.includes('UnknownError') || name === 'NotReadableError') {
             statusDiv.textContent = 'Credential manager error: Ensure your device has an active screen lock (PIN, Pattern, or Fingerprint) and Google Play Services is up to date.';
-        } else if (msg.includes('InvalidStateError')) {
+        } else if (name === 'NotAllowedError') {
+            statusDiv.textContent = 'Passkey setup cancelled or timed out. Check that screen lock is enabled on this device and try again.';
+        } else if (msg.includes('InvalidStateError') || name === 'InvalidStateError') {
             statusDiv.textContent = 'A passkey for this device is already enrolled on your account.';
         } else {
             statusDiv.textContent = msg || 'Passkey setup failed.';
@@ -1035,6 +1082,42 @@ function resetSecurityOtpTimer() {
     }
 }
 
+function unlockSecurityVerificationUI() {
+    const box = document.getElementById('securityVerificationBox');
+    if (box) {
+        box.style.background = 'rgba(8, 183, 79, 0.08)';
+        box.style.borderColor = 'rgba(8, 183, 79, 0.35)';
+        const headerStrong = box.querySelector('strong');
+        if (headerStrong) {
+            headerStrong.className = 'small text-success';
+        }
+        const headerRow = headerStrong?.parentElement;
+        if (headerRow && !headerRow.querySelector('.badge')) {
+            const badge = document.createElement('span');
+            badge.className = 'badge bg-success-subtle text-success border border-success-subtle small';
+            badge.innerHTML = '<i class="bi bi-shield-check me-1"></i>Grace Window Active';
+            headerRow.appendChild(badge);
+        }
+    }
+    const otpContainer = document.getElementById('securityOtpContainer');
+    if (otpContainer) {
+        otpContainer.classList.add('d-none');
+    }
+    let notice = document.getElementById('graceActiveNotice');
+    if (!notice && box && otpContainer) {
+        notice = document.createElement('div');
+        notice.id = 'graceActiveNotice';
+        notice.className = 'small text-light text-opacity-75';
+        notice.style.cssText = 'font-size: 0.85rem; line-height: 1.4;';
+        notice.textContent = 'Your session has been recently authenticated. Sensitive security operations (password change, passkey enrollment, and 2FA toggles) are unlocked without re-entering an OTP.';
+        box.insertBefore(notice, otpContainer);
+    }
+    if (_pendingPasskeyAfterStepUp) {
+        _pendingPasskeyAfterStepUp = false;
+        setTimeout(() => registerWebAuthnPasskey(), 150);
+    }
+}
+
 async function verifySecurityOtpInline() {
     const otpInput = document.getElementById('securityOtpInput');
     const feedback = document.getElementById('securityOtpFeedback');
@@ -1064,7 +1147,12 @@ async function verifySecurityOtpInline() {
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.success) {
             resetSecurityOtpTimer();
-            location.reload();
+            if (verifyBtn) {
+                verifyBtn.disabled = false;
+                verifyBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Verify OTP';
+            }
+            otpInput.value = '';
+            unlockSecurityVerificationUI();
         } else {
             throw new Error(data.error || 'Invalid OTP code.');
         }
@@ -1172,7 +1260,7 @@ async function verifyPasskeyForStepUp() {
         });
         const verifyData = await verifyRes.json().catch(() => ({}));
         if (verifyRes.ok && verifyData.success) {
-            location.reload();
+            unlockSecurityVerificationUI();
         } else {
             throw new Error(verifyData.error || 'Passkey verification failed.');
         }

@@ -36,8 +36,14 @@ from campus.operations import (
     admin_delete_announcement,
     admin_delete_account,
     admin_complete_feedback,
+    admin_update_feedback_status,
     admin_resolve_physical_verification,
+    admin_resolve_dm_report,
     admin_update_phone,
+    admin_reset_user_password,
+    resolve_incident_report,
+    update_proctorial_routing,
+    update_light_mode_punishment_settings,
     export_accommodate_groups_csv,
     export_applications_csv,
     export_rides_csv,
@@ -55,12 +61,15 @@ from campus.views import (
     contributors_view,
     feedback_submit_view,
     feedback_view,
+    edit_feedback_view,
     nominate_contributor,
     remove_contributor,
     offline_view,
+    log_passkey_telemetry,
+    log_theme_event,
 )
 from campus.learn_more import learn_more_view
-from campus.agentic import robots_txt, llms_txt, ard_json
+from campus.agentic import robots_txt, sitemap_xml, llms_txt, ard_json
 
 # Enforce platform 2FA and single-session on Django admin
 admin.site.login = custom_login_view
@@ -205,6 +214,12 @@ urlpatterns = [
     path('operations/users/<int:user_id>/update-phone/', admin_update_phone, name='admin_update_phone'),
     path('operations/users/<int:user_id>/delete/', admin_delete_account, name='admin_delete_account'),
     path('operations/feedback/<int:feedback_id>/complete/', admin_complete_feedback, name='admin_complete_feedback'),
+    path('operations/feedback/<int:feedback_id>/status/', admin_update_feedback_status, name='admin_update_feedback_status'),
+    path('operations/incidents/<int:report_id>/resolve/', resolve_incident_report, name='resolve_incident_report'),
+    path('operations/incidents/dm/<int:report_id>/resolve/', admin_resolve_dm_report, name='admin_resolve_dm_report'),
+    path('operations/routing/proctorial/', update_proctorial_routing, name='update_proctorial_routing'),
+    path('operations/users/reset-password/', admin_reset_user_password, name='admin_reset_user_password'),
+    path('operations/settings/light-punishment/', update_light_mode_punishment_settings, name='update_light_mode_punishment_settings'),
     path('operations/physical-verification/<int:request_id>/resolve/', admin_resolve_physical_verification, name='admin_resolve_physical_verification'),
     path('operations/export/rides/', export_rides_csv, name='export_rides_csv'),
     path('operations/export/users/', export_users_csv, name='export_users_csv'),
@@ -213,10 +228,13 @@ urlpatterns = [
 
     # Autonomous Agentic & Discovery Endpoints
     path('robots.txt', robots_txt, name='robots_txt'),
+    path('sitemap.xml', sitemap_xml, name='sitemap_xml'),
     path('llms.txt', llms_txt, name='llms_txt'),
     path('.well-known/ard.json', ard_json, name='ard_json'),
 
     # System Health Check, PWA Manifest & Root Favicon
+    re_path(r'^api/telemetry/theme-event(?:/.*)?$', log_theme_event, name='log_theme_event'),
+    path('api/telemetry/passkey-error/', log_passkey_telemetry, name='log_passkey_telemetry'),
     path('favicon.ico', favicon_view, name='favicon'),
     path('manifest.json', manifest_view, name='pwa_manifest'),
     path('sw.js', service_worker_view, name='service_worker'),
@@ -238,6 +256,7 @@ urlpatterns = [
     path('contributors/<int:contributor_id>/remove/', remove_contributor, name='remove_contributor'),
     path('feedback/', feedback_view, name='feedback'),
     path('feedback/submit/', feedback_submit_view, name='feedback_submit'),
+    path('feedback/<int:feedback_id>/edit/', edit_feedback_view, name='edit_feedback'),
     path('report-bug/', feedback_submit_view, {'default_type': 'BUG'}, name='report_bug'),
     # Learn More interactive technical guides
     path('learn-more/', learn_more_view, name='learn_more_default'),

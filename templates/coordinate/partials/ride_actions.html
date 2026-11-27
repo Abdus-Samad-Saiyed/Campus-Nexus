@@ -13,9 +13,22 @@
             </button>
         </form>
     {% elif has_pending %}
-        <button class="btn btn-dark-custom w-100 rounded-pill text-warning" disabled>
-            <i class="bi bi-clock-history me-1"></i> Request Pending
-        </button>
+        <div class="d-flex align-items-center gap-1.5 w-100">
+            <button class="btn btn-dark-custom flex-grow-1 rounded-pill text-warning py-1.5 small" disabled style="font-size: 0.82rem;">
+                <i class="bi bi-clock-history me-1"></i> Request Pending
+            </button>
+            <form method="POST"
+                  action="{% url 'cancel_join_request' ride.id %}"
+                  hx-post="{% url 'cancel_join_request' ride.id %}"
+                  hx-target="#ride-actions-{{ ride.id }}"
+                  hx-swap="outerHTML"
+                  class="m-0 flex-shrink-0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-2.5 py-1.5" title="Withdraw Request">
+                    <i class="bi bi-x-circle me-1"></i> Withdraw
+                </button>
+            </form>
+        </div>
     {% elif not has_active_ride and ride.status == 'OPEN' %}
         <form method="POST"
               action="{% url 'join_ride' ride.id %}"

@@ -1,0 +1,21 @@
+================================================================================
+CAMPUS NEXUS SECURITY - INCIDENT REPORT REVIEW UPDATE
+================================================================================
+
+Dear {{ report.reporter.first_name|default:report.reporter.enrollment_number }},
+
+Your formal incident report filed under Reference ID {{ report.reference_id }} {% if report.ride %}regarding Ride #{{ report.ride.id }} ({{ report.ride.route_display }}){% else %}regarding Direct Messages with {{ report.reported_user.enrollment_number|default:'the reported user' }}{% endif %} has been reviewed by platform administration.
+
+Outcome: {{ report.get_status_display }}
+{% if report.admin_decision %}Decision Classification: {{ report.admin_decision }}{% endif %}
+
+{% if report.admin_reason %}
+Administrative Remarks:
+{{ report.admin_reason }}
+{% endif %}
+
+Thank you for helping uphold student safety, mutual respect, and accountability on campus.
+
+================================================================================
+Campus Nexus Platform Governance - NIT Srinagar
+================================================================================
