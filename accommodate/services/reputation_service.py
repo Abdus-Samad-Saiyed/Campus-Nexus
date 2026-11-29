@@ -89,6 +89,11 @@ def submit_review(
     if invitation.status != InvitationStatus.OPEN:
         raise ApplicationStateError(f"Invitation is already {invitation.get_status_display().lower()}.")
 
+    if invitation.deadline_at and timezone.now() > invitation.deadline_at:
+        invitation.status = InvitationStatus.EXPIRED
+        invitation.save(update_fields=['status'])
+        raise ApplicationStateError("This review invitation deadline has expired.")
+
     # Validate at least one dimension provided
     scores = [reliability_score, communication_score, cooperation_score, respect_score]
     valid_scores = [s for s in scores if s is not None]

@@ -18,7 +18,7 @@ try:
                 EMAIL_HOST_PASSWORD = val
             elif attr == 'EMAIL_HOST_USER' and not os.environ.get('EMAIL_HOST_USER'):
                 EMAIL_HOST_USER = val
-            elif not hasattr(globals(), attr) or getattr(globals(), attr) == '':
+            elif attr not in globals() or globals().get(attr) == '':
                 globals()[attr] = val
 except ImportError:
     pass

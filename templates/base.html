@@ -1453,10 +1453,10 @@
                         <a href="{% url 'login' %}" class="btn btn-outline-green btn-sm px-2.5 py-1 text-nowrap d-inline-flex align-items-center gap-1" style="font-size: 0.78rem;">
                             <i class="bi bi-box-arrow-in-right"></i> Sign In
                         </a>
-                        <button class="navbar-toggler btn btn-icon-nav border-0 text-white d-lg-none" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain" aria-controls="navbarMain" aria-expanded="false" aria-label="Toggle navigation">
-                            <i class="bi bi-list fs-5"></i>
-                        </button>
                     {% endif %}
+                    <button class="navbar-toggler btn btn-icon-nav border-0 text-white d-lg-none" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain" aria-controls="navbarMain" aria-expanded="false" aria-label="Toggle navigation">
+                        <i class="bi bi-list fs-5"></i>
+                    </button>
                 </div>
             </div>
 
@@ -2469,6 +2469,7 @@
 
         function updateNotifBadges(count) {
             const badges = document.querySelectorAll('.notif-badge');
+            if (!badges.length) return;
             badges.forEach(b => {
                 if (count > 0) {
                     b.textContent = count > 99 ? '99+' : count;
@@ -2823,11 +2824,12 @@
                 body: body,
                 icon: resolvedIcon,
                 badge: resolvedBadge,
-                vibrate: [200, 100, 200],
+                vibrate: [250, 100, 250, 100, 250],
                 tag: tag,
                 renotify: true,
                 requireInteraction: true,
                 silent: false,
+                timestamp: Date.now(),
                 data: { url: url, tag: tag }
             };
 
@@ -3247,6 +3249,7 @@
                 }, 2000);
             }
             playMessageChime();
+            triggerHapticAlert();
             showAppNotificationToast({
                 title: 'Campus Nexus Test Alert 🔔',
                 content: 'Push & audio alert is functioning properly on this device!',
@@ -3270,20 +3273,6 @@
         };
 
         window.updateNotifBellUI = updateAllNotificationControlsUI;
-
-        // Attach modal event listener for Notification Center
-        const notifModalEl = document.getElementById('notificationsModal');
-        if (notifModalEl) {
-            notifModalEl.addEventListener('show.bs.modal', function() {
-                window.fetchServerNotifications();
-                window.loadNotificationsFeed();
-                // Mark all read on viewing
-                const list = getNotificationHistory();
-                list.forEach(n => n.read = true);
-                saveNotificationHistory(list);
-                updateNotifBadges(0);
-            });
-        }
 
         updateNotifBellUI();
         window.addEventListener('focus', updateAllNotificationControlsUI);
@@ -3406,43 +3395,13 @@
         // Register Service Worker for all visitors with aggressive update-on-foreground for installed PWAs
         if ('serviceWorker' in navigator) {
             let hadController = Boolean(navigator.serviceWorker.controller);
-            let swRefreshing = false;
-            let swPendingReload = false;
-
-            function isUserActivelyEditing() {
-                const el = document.activeElement;
-                if (!el) return false;
-                const tag = (el.tagName || '').toUpperCase();
-                return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
-            }
-
-            function triggerSafeSwReload() {
-                if (swRefreshing) return;
-                swRefreshing = true;
-                window.location.reload();
-            }
 
             navigator.serviceWorker.addEventListener('controllerchange', function() {
                 if (!hadController) {
                     hadController = true;
                     return;
                 }
-                if (swRefreshing) return;
-                if (isUserActivelyEditing()) {
-                    if (!swPendingReload) {
-                        swPendingReload = true;
-                        document.addEventListener('focusout', function onFocusOut() {
-                            setTimeout(function() {
-                                if (!isUserActivelyEditing()) {
-                                    document.removeEventListener('focusout', onFocusOut, true);
-                                    triggerSafeSwReload();
-                                }
-                            }, 150);
-                        }, true);
-                    }
-                    return;
-                }
-                triggerSafeSwReload();
+                // Let the updated service worker serve subsequent navigations without disrupting open modals/chats.
             });
 
             let lastSwUpdateCheck = 0;

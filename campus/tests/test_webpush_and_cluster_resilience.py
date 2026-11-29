@@ -75,25 +75,36 @@ class WebPushAndClusterResilienceTests(TransactionTestCase):
         self.assertEqual(unsub_resp.json().get('status'), 'success')
         self.assertFalse(WebPushSubscription.objects.filter(endpoint=payload['endpoint']).exists())
 
-    def test_webpush_subscribe_csrf_exempt(self):
-        """CSRF exemption on webpush_subscribe_view allows POST even with enforce_csrf_checks=True."""
+    def test_webpush_subscribe_requires_csrf(self):
+        """webpush_subscribe_view rejects missing CSRF token under enforce_csrf_checks=True (#67)."""
         client = self.client_class(enforce_csrf_checks=True)
         client.force_login(self.user)
         subscribe_url = reverse('api_webpush_subscribe')
         payload = {
-            'endpoint': 'https://fcm.googleapis.com/fcm/send/csrf_exempt_token',
+            'endpoint': 'https://fcm.googleapis.com/fcm/send/csrf_checked_token',
             'keys': {
                 'p256dh': 'test_p256dh_csrf',
                 'auth': 'test_auth_csrf',
             }
         }
-        resp = client.post(
+        resp_missing = client.post(
             subscribe_url,
             data=json.dumps(payload),
             content_type='application/json',
         )
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.json().get('status'), 'success')
+        self.assertEqual(resp_missing.status_code, 403)
+
+        # Fetch CSRF cookie & submit valid X-CSRFToken header
+        dash_resp = client.get(reverse('account_settings_section', args=['notifications']))
+        csrf_token = dash_resp.cookies['csrftoken'].value
+        resp_valid = client.post(
+            subscribe_url,
+            data=json.dumps(payload),
+            content_type='application/json',
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(resp_valid.status_code, 200)
+        self.assertEqual(resp_valid.json().get('status'), 'success')
 
     def test_direct_chat_post_invokes_dispatch_web_push(self):
         """HTTP/AJAX POST in direct_chat_view calls dispatch_web_push to notify recipient device."""

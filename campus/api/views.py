@@ -199,13 +199,23 @@ def api_logout(request: HttpRequest) -> JsonResponse:
         if len(parts) == 2 and parts[0].lower() in ("bearer", "token"):
             token = parts[1].strip()
 
+    if not token and not getattr(request, "_dont_enforce_csrf_checks", False):
+        from django.middleware.csrf import CsrfViewMiddleware
+        if CsrfViewMiddleware(lambda r: None).process_view(request, lambda r: None, (), {}) is not None:
+            return json_error("CSRF verification failed.", status=403, code="CSRF_FAILED")
+
     if token:
         try:
             user = get_api_user(request)
+            from django.contrib.sessions.backends.cached_db import SessionStore as CachedSessionStore
+            CachedSessionStore(session_key=token).delete()
             Session.objects.filter(session_key=token).delete()
-            if user and user.current_session_key == token:
-                user.current_session_key = ""
-                user.save(update_fields=["current_session_key"])
+            if user:
+                from accounts.models import UserPlatformSession
+                UserPlatformSession.objects.filter(user=user, session_key=token).delete()
+                if user.current_session_key == token:
+                    user.current_session_key = ""
+                    user.save(update_fields=["current_session_key"])
         except Exception:
             pass
 
@@ -230,21 +240,33 @@ def api_me(request: HttpRequest) -> JsonResponse:
             return err
 
         allowed_fields = {
-            "bio", "phone_number", "gender",
+            "bio", "phone_number",
             "show_friends_publicly", "hide_online_status",
             "hide_from_search", "hide_profile_photo",
             "show_contact_on_profile",
         }
         updated = []
-        for field in allowed_fields:
+        if "phone_number" in body:
+            from accounts.two_factor import validate_phone_number
+            from django.core.exceptions import ValidationError
+            raw_phone = str(body["phone_number"] or "").strip()
+            try:
+                norm_phone = validate_phone_number(raw_phone)
+            except ValidationError as exc:
+                return json_error(exc.message, status=400, code="INVALID_PHONE")
+            if norm_phone != user.phone_number:
+                from accounts.utils import is_passkey_step_up_active
+                cur_pw = str(body.get("current_password") or "").strip()
+                if not user.is_debug_account and not is_passkey_step_up_active(request, max_age_seconds=1800) and not (cur_pw and user.check_password(cur_pw)):
+                    return json_error("Password or recent verification required to update phone number.", status=403, code="STEP_UP_REQUIRED")
+                user.phone_number = norm_phone
+                updated.append("phone_number")
+
+        for field in allowed_fields - {"phone_number"}:
             if field in body:
                 val = body[field]
                 if field == "bio":
                     user.bio = str(val)[:500]
-                elif field == "phone_number":
-                    user.phone_number = str(val)[:15]
-                elif field == "gender" and str(val).upper() in ("M", "F"):
-                    user.gender = str(val).upper()
                 elif field in (
                     "show_friends_publicly", "hide_online_status",
                     "hide_from_search", "hide_profile_photo",
@@ -280,6 +302,12 @@ def api_me(request: HttpRequest) -> JsonResponse:
 @api_auth_required
 def api_me_photo_upload(request: HttpRequest) -> JsonResponse:
     """Upload or update profile photo for authenticated user from mobile or web client."""
+    import os
+    import uuid
+    from io import BytesIO
+    from PIL import Image
+    from django.core.files.uploadedfile import InMemoryUploadedFile
+
     user = request.api_user
     photo = request.FILES.get("profile_photo")
     if not photo:
@@ -288,11 +316,43 @@ def api_me_photo_upload(request: HttpRequest) -> JsonResponse:
     if photo.size > 5 * 1024 * 1024:
         return json_error("Profile photo must be less than 5MB.", status=400, code="FILE_TOO_LARGE")
 
+    ext = os.path.splitext(photo.name)[1].lower()
+    if ext not in (".jpg", ".jpeg", ".png", ".webp"):
+        return json_error("Only JPG, PNG, and WebP image formats are allowed.", status=400, code="INVALID_IMAGE_TYPE")
+
     valid_content_types = {"image/jpeg", "image/png", "image/webp"}
     if photo.content_type not in valid_content_types:
         return json_error("Unsupported image format. Allowed: JPEG, PNG, WEBP.", status=400, code="INVALID_IMAGE_TYPE")
 
-    user.profile_photo = photo
+    try:
+        Image.MAX_IMAGE_PIXELS = 16_000_000
+        img = Image.open(photo)
+        img.verify()
+        photo.seek(0)
+        img = Image.open(photo)
+        if (img.format or "").lower() not in ("jpeg", "png", "webp"):
+            return json_error("Invalid or unsupported image format.", status=400, code="INVALID_IMAGE_TYPE")
+        w, h = img.size
+        if w > 4096 or h > 4096:
+            return json_error("Image dimensions exceed maximum allowed size (4096x4096).", status=400, code="INVALID_IMAGE_DIMENSIONS")
+
+        buffer = BytesIO()
+        img = img.convert("RGB")
+        img.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
+        img.save(buffer, format="JPEG", quality=85, optimize=True)
+        buffer.seek(0)
+        clean_photo = InMemoryUploadedFile(
+            file=buffer,
+            field_name="profile_photo",
+            name=f"{uuid.uuid4().hex}.jpg",
+            content_type="image/jpeg",
+            size=buffer.getbuffer().nbytes,
+            charset=None,
+        )
+    except Exception:
+        return json_error("Uploaded file is corrupted or not a valid image.", status=400, code="INVALID_IMAGE")
+
+    user.profile_photo = clean_photo
     user.save(update_fields=["profile_photo"])
 
     return json_success({
@@ -443,7 +503,7 @@ def api_ride_detail(request: HttpRequest, ride_id: int) -> JsonResponse:
 def api_ride_create(request: HttpRequest) -> JsonResponse:
     """Create a new ride request adhering to all domain invariants."""
     user = request.api_user
-    if not is_verified_student(user):
+    if not (user.is_staff or user.is_superuser or is_verified_student(user)):
         return json_error("Authentication as a verified student required.", status=403, code="FORBIDDEN")
 
     body, err = parse_json_body(request)
@@ -605,8 +665,8 @@ def api_ride_join(request: HttpRequest, ride_id: int) -> JsonResponse:
     disclose_identity = True
     share_contact = True
     if body and isinstance(body, dict):
-        if body.get("disclose_identity") is False:
-            return json_error("Explicit consent to associate your identity with this ride is required.", status=400, code="CONSENT_REQUIRED")
+        if body.get("disclose_identity") is False or body.get("share_contact") is False:
+            return json_error("Explicit consent to associate your identity and share contact with co-passengers is required.", status=400, code="CONSENT_REQUIRED")
         disclose_identity = bool(body.get("disclose_identity", True) is not False)
         share_contact = bool(body.get("share_contact", True) is not False)
 
@@ -649,7 +709,7 @@ def api_ride_approve_request(request: HttpRequest, ride_id: int, request_id: int
     )
     if not ok:
         code = details.get("code", "APPROVAL_FAILED")
-        status = 404 if code in ("FORBIDDEN", "REQUEST_NOT_FOUND") else 400
+        status = 403 if code == "FORBIDDEN" else (404 if code == "REQUEST_NOT_FOUND" else 400)
         return json_error(msg, status=status, code=code)
 
     ride = RideRequest.objects.get(id=ride_id)
@@ -672,7 +732,7 @@ def api_ride_decline_request(request: HttpRequest, ride_id: int, request_id: int
     )
     if not ok:
         code = details.get("code", "DECLINE_FAILED")
-        status = 404 if code in ("FORBIDDEN", "REQUEST_NOT_FOUND") else 400
+        status = 403 if code == "FORBIDDEN" else (404 if code == "REQUEST_NOT_FOUND" else 400)
         return json_error(msg, status=status, code=code)
 
     return json_success({"message": msg})

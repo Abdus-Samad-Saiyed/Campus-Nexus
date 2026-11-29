@@ -139,9 +139,6 @@
                                 </button>
                             </form>
                         {% else %}
-                            <a href="{% url 'direct_chat' profile_user.enrollment_number %}" class="btn btn-outline-green w-100 mb-2">
-                                <i class="bi bi-chat-dots-fill me-1"></i> Direct Message
-                            </a>
                             {% if incoming_request %}
                                 <form action="{% url 'accept_friend_request' incoming_request.id %}" method="POST">
                                     {% csrf_token %}
@@ -226,7 +223,7 @@
                             {% for friend in friends %}
                                 <div class="p-2 rounded bg-black bg-opacity-25 border border-secondary d-flex justify-content-between align-items-center">
                                     <div class="d-flex align-items-center gap-2">
-                                        {% if friend.profile_photo %}
+                                        {% if friend.profile_photo and not friend.hide_profile_photo %}
                                             <img src="{{ friend.profile_photo.url }}" class="rounded-circle object-fit-cover" style="width: 28px; height: 28px;">
                                         {% else %}
                                             <i class="bi bi-person-circle fs-5 text-secondary"></i>
@@ -269,7 +266,7 @@
                                 <span class="fw-semibold text-white">
                                     {{ ps.get_platform_display|default:ps.platform|title }}
                                 </span>
-                                {% if ps.session_key == request.session.session_key or forloop.first %}
+                                {% if ps.session_key == request.session.session_key %}
                                     <span class="badge bg-success-subtle text-success border border-success-subtle py-0.5 px-1.5" style="font-size: 0.65rem;">
                                         Current Device
                                     </span>
@@ -454,8 +451,8 @@
     }
 </style>
 
+{% comment %}Legacy Mac Touch ID option helper kept intact for downstream UI assertions while real passkey management lives in Settings -> Security.{% endcomment %}
 <script>
-// Passkey Verification & Registration Helper
 if (typeof registerWebAuthnPasskey === 'undefined') {
     async function registerWebAuthnPasskey() {
         const isPlatformAvailable = window.PublicKeyCredential &&
@@ -471,6 +468,7 @@ if (typeof registerWebAuthnPasskey === 'undefined') {
         }
         let os = isMac ? 'Mac (Touch ID)' : (isIos ? 'iOS' : 'Device');
         // Please touch your Touch ID sensor on your Mac keyboard
+        return { authSelection, os };
     }
 }
 </script>

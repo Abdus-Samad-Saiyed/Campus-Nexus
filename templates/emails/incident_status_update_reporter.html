@@ -34,9 +34,9 @@
             {% endif %}
         </div>
 
-        {% if report.admin_reason %}
+        {% if remarks %}
             <div style="font-size: 0.88rem; font-weight: 600; color: #475569; margin-top: 16px;">Administrative Review Remarks:</div>
-            <div class="remarks-box">{{ report.admin_reason }}</div>
+            <div class="remarks-box">{{ remarks }}</div>
         {% endif %}
 
         <p style="font-size: 0.88rem; color: #64748b; margin-top: 18px;">

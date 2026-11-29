@@ -12,7 +12,7 @@
                 <div class="d-flex justify-content-between align-items-center pb-2 pb-md-3 border-bottom border-secondary mb-2 mb-md-3 flex-wrap gap-2 direct-chat-header">
                     <div class="d-flex align-items-center gap-3" style="min-width: 0;">
                         <a href="{% url 'profile' friend.enrollment_number %}" class="position-relative flex-shrink-0">
-                            {% if friend.profile_photo %}
+                            {% if friend.profile_photo and not friend.hide_profile_photo %}
                                 <img src="{{ friend.profile_photo.url }}" class="rounded-circle object-fit-cover shadow"
                                      style="width: 48px; height: 48px;" alt="{{ friend.enrollment_number }}" onerror="this.onerror=null; this.style.display='none';">
                             {% else %}
@@ -346,12 +346,22 @@ document.addEventListener('DOMContentLoaded', function () {
                         reconcilePendingMessage(data.message_id, data.temp_id);
                     }
                 } else if (data.type === 'read_receipt') {
-                    const receiptEl = document.getElementById(`dm-receipt-${data.message_id}`);
-                    if (receiptEl) {
-                        const timeStr = data.read_at_time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-                        const displayStr = data.read_at_display || ('Viewed today at ' + timeStr + ' IST');
-                        receiptEl.innerHTML = `<i class="bi bi-check2-all text-info"></i><small class="read-at-label text-info ms-1" style="font-size: 0.65rem;">Read ${timeStr}</small>`;
-                        receiptEl.title = displayStr;
+                    const timeStr = data.read_at_time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+                    const displayStr = data.read_at_display || ('Viewed today at ' + timeStr + ' IST');
+                    const receiptHTML = `<i class="bi bi-check2-all text-info"></i><small class="read-at-label text-info ms-1" style="font-size: 0.65rem;">Read ${timeStr}</small>`;
+                    if (String(data.message_id) === '0') {
+                        document.querySelectorAll('[id^="dm-receipt-"]').forEach(function (el) {
+                            if (!el.querySelector('.read-at-label')) {
+                                el.innerHTML = receiptHTML;
+                                el.title = displayStr;
+                            }
+                        });
+                    } else {
+                        const receiptEl = document.getElementById(`dm-receipt-${data.message_id}`);
+                        if (receiptEl) {
+                            receiptEl.innerHTML = receiptHTML;
+                            receiptEl.title = displayStr;
+                        }
                     }
                 } else if (data.type === 'session_terminated') {
                     if (chatInput) {

@@ -62,9 +62,10 @@ def dispatch_web_push(user_id: int, payload: dict):
                         subscription_info=subscription_info,
                         data=data_str,
                         vapid_private_key=vapid_private_key,
-                        vapid_claims=vapid_claims,
+                        vapid_claims=dict(vapid_claims),
                         ttl=86400,
                         headers={'Urgency': 'high'},
+                        timeout=10,
                     )
                     logger.info("WebPush delivered successfully to sub_id=%s (user_id=%s)", sub.id, user_id)
                 except WebPushException as ex:
@@ -119,7 +120,7 @@ def send_user_notification(
         sender_enrollment = sender_user.enrollment_number if sender_user else ''
         sender_name = (sender_user.get_full_name() or sender_user.enrollment_number) if sender_user else ''
         sender_avatar = ''
-        if sender_user and getattr(sender_user, 'profile_photo', None):
+        if sender_user and getattr(sender_user, 'profile_photo', None) and not getattr(sender_user, 'hide_profile_photo', False):
             try:
                 sender_avatar = sender_user.profile_photo.url
             except Exception:
@@ -168,6 +169,7 @@ def send_user_notification(
                 'badge': '/static/img/pwa/icon-192x192.png',
                 'tag': effective_tag,
                 'category': category,
+                'timestamp_ms': int(time.time() * 1000),
             }
             dispatch_web_push(user_id, push_payload)
             push_submitted = True

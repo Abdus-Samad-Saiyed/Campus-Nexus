@@ -5,6 +5,7 @@ against brute-force and resource exhaustion attacks.
 """
 
 from functools import wraps
+import ipaddress
 import logging
 from django.conf import settings
 from django.core.cache import cache
@@ -14,26 +15,57 @@ from django.shortcuts import render
 logger = logging.getLogger(__name__)
 
 
+def _is_trusted_proxy(ip_str: str, trusted_proxies) -> bool:
+    """Check if ip_str matches an exact IP or CIDR range in trusted_proxies."""
+    try:
+        ip_obj = ipaddress.ip_address(ip_str)
+    except ValueError:
+        return False
+    for entry in trusted_proxies or ():
+        try:
+            entry_str = str(entry).strip()
+            if '/' in entry_str:
+                if ip_obj in ipaddress.ip_network(entry_str, strict=False):
+                    return True
+            elif ip_obj == ipaddress.ip_address(entry_str):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def get_client_ip(request):
     """Extract client IP address safely from request.
     Only inspects HTTP_X_FORWARDED_FOR if TRUST_X_FORWARDED_FOR is True and the immediate
-    REMOTE_ADDR is in TRUSTED_PROXY_IPS.
+    REMOTE_ADDR matches TRUSTED_PROXY_IPS (supports single IPs and CIDR ranges).
     """
-    remote_addr = request.META.get('REMOTE_ADDR', '127.0.0.1')
+    remote_addr = (request.META.get('REMOTE_ADDR') or '127.0.0.1').strip()[:45]
     if getattr(settings, 'TRUST_X_FORWARDED_FOR', False):
         trusted_proxies = getattr(settings, 'TRUSTED_PROXY_IPS', ['127.0.0.1'])
-        if remote_addr in trusted_proxies:
+        if _is_trusted_proxy(remote_addr, trusted_proxies):
             x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
             if x_forwarded_for:
-                parts = [p.strip() for p in x_forwarded_for.split(',') if p.strip()]
+                parts = [p.strip()[:45] for p in x_forwarded_for.split(',') if p.strip()]
+                # Walk right-to-left skipping trusted proxies to get the true peer IP
+                for candidate in reversed(parts):
+                    try:
+                        ipaddress.ip_address(candidate)
+                    except ValueError:
+                        continue
+                    if not _is_trusted_proxy(candidate, trusted_proxies):
+                        return candidate
                 if parts:
-                    return parts[-1]
+                    try:
+                        ipaddress.ip_address(parts[-1])
+                        return parts[-1]
+                    except ValueError:
+                        pass
     return remote_addr
 
 
-def rate_limit(key_prefix: str, limit: int, period_seconds: int, message: str = None):
+def rate_limit(key_prefix: str, limit: int, period_seconds: int, message: str = None, methods=('POST',)):
     """
-    Decorator to rate limit POST requests by client IP and identifier.
+    Decorator to rate limit requests by client IP and identifier.
     Uses atomic cache.add and cache.incr to prevent race conditions and TTL resets.
     Wraps cache operations in try/except to prevent 500s on temporary cache outage.
     """
@@ -43,13 +75,10 @@ def rate_limit(key_prefix: str, limit: int, period_seconds: int, message: str = 
     def decorator(view_func):
         @wraps(view_func)
         def _wrapped_view(request, *args, **kwargs):
-            # Bypass rate limiting for internal benchmark load testing when secret bypass header is present
-            if request.headers.get('x-loadtest-bypass') == 'campus-nexus-benchmark-active':
-                return view_func(request, *args, **kwargs)
             if not getattr(settings, 'RATELIMIT_ENABLE', True):
                 return view_func(request, *args, **kwargs)
 
-            if request.method == 'POST':
+            if request.method in methods:
                 ip = get_client_ip(request)
                 cache_key_ip = f'ratelimit:{key_prefix}:{ip}'
 

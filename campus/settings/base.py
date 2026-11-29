@@ -360,7 +360,12 @@ LOGGING = {
         },
         'django.request': {
             'handlers': ['console', 'error_file'],
-            'level': 'ERROR',
+            'level': 'WARNING',
+            'propagate': False,
+        },
+        'accounts.notifications': {
+            'handlers': ['console', 'verbose_file', 'error_file'],
+            'level': 'INFO',
             'propagate': False,
         },
     },

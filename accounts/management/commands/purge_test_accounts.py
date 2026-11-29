@@ -88,14 +88,17 @@ class Command(BaseCommand):
             deleted_friendships, _ = test_friendships.delete()
             deleted_friend_requests, _ = test_friend_requests.delete()
 
-            # Audit events use an immutable manager; purge test events using direct cursor
-            from django.db import connection
-            with connection.cursor() as cursor:
-                cursor.execute(
-                    "DELETE FROM accounts_auditevent WHERE actor_enrollment = ANY(%s)",
-                    [enrollments]
-                )
-                deleted_audits = cursor.rowcount
+            # Audit events use an immutable manager; purge test events using portable parameterized SQL
+            deleted_audits = 0
+            if enrollments:
+                from django.db import connection
+                placeholders = ", ".join(["%s"] * len(enrollments))
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        f"DELETE FROM accounts_auditevent WHERE actor_enrollment IN ({placeholders})",
+                        enrollments,
+                    )
+                    deleted_audits = cursor.rowcount
 
             deleted_otps, _ = test_otps.delete()
             deleted_consents, _ = test_consents.delete()

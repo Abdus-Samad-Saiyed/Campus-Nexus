@@ -25,6 +25,7 @@ class AccommodateViewsIntegrationTests(TestCase):
             enrollment_number="2023BCSE001",
             first_name="Alice",
             last_name="Owner",
+            verified=True,
         )
         self.applicant = User.objects.create_user(
             username="2023BCSE002",
@@ -32,6 +33,7 @@ class AccommodateViewsIntegrationTests(TestCase):
             enrollment_number="2023BCSE002",
             first_name="Bob",
             last_name="Applicant",
+            verified=True,
         )
         self.other_user = User.objects.create_user(
             username="2023BCSE003",
@@ -39,6 +41,15 @@ class AccommodateViewsIntegrationTests(TestCase):
             enrollment_number="2023BCSE003",
             first_name="Charlie",
             last_name="Other",
+            verified=True,
+        )
+        self.unverified_user = User.objects.create_user(
+            username="2023BCSE099",
+            email="unverified@nitk.ac.in",
+            enrollment_number="2023BCSE099",
+            first_name="Unverified",
+            last_name="User",
+            verified=False,
         )
 
         self.stay_period = Range(date(2027, 6, 1), date(2027, 7, 31), bounds='[]')
@@ -159,3 +170,10 @@ class AccommodateViewsIntegrationTests(TestCase):
         response = self.client.get(reverse('accommodate:my_reviews'))
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'accommodate/my_reviews.html')
+
+    def test_unverified_user_blocked_from_group_create(self):
+        """Unverified accounts cannot access Accommodate group creation (#69)."""
+        self.client.force_login(self.unverified_user)
+        response = self.client.get(reverse('accommodate:group_create'))
+        self.assertEqual(response.status_code, 302)
+        self.assertRedirects(response, reverse('dashboard'))

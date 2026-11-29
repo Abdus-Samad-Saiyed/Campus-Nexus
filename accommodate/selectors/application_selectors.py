@@ -26,6 +26,11 @@ def get_group_inbox(group_id, actor: User) -> Dict[str, Any]:
             'objections__objector_membership__user'
         ).order_by('created_at')
     )
+    for app in pending_apps:
+        app.active_objections = [
+            obj for obj in app.objections.all()
+            if obj.withdrawn_at is None and obj.objection_round == app.objection_round
+        ]
 
     waitlisted_apps = list(
         AccommodationJoinApplication.objects.filter(
@@ -47,6 +52,26 @@ def get_group_inbox(group_id, actor: User) -> Dict[str, Any]:
         'pending_applications': pending_apps,
         'waitlisted_applications': waitlisted_apps,
         'past_applications': past_apps,
+    }
+
+
+def get_peer_objection_applications(group_id) -> Dict[str, Any]:
+    """Retrieve pending applications for active group flatmates to lodge advisory objections."""
+    pending_apps = list(
+        AccommodationJoinApplication.objects.filter(
+            group_id=group_id,
+            status=ApplicationStatus.PENDING,
+        ).select_related('applicant').prefetch_related(
+            'objections__objector_membership__user'
+        ).order_by('created_at')
+    )
+    for app in pending_apps:
+        app.active_objections = [
+            obj for obj in app.objections.all()
+            if obj.withdrawn_at is None and obj.objection_round == app.objection_round
+        ]
+    return {
+        'pending_applications': pending_apps,
     }
 
 

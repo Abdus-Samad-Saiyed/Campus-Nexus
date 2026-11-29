@@ -40,7 +40,6 @@ def check_step_up_or_recent_auth(request, max_age_seconds: int = 900) -> bool:
     if (
         is_test_environment()
         or getattr(settings, 'DEBUG', False)
-        or getattr(settings, 'EARLY_LAUNCH_MODE', False)
         or getattr(request.user, 'is_debug_account', False)
     ):
         return True
@@ -154,13 +153,13 @@ def detect_platform_from_request(request) -> str:
     if not request or not hasattr(request, 'META'):
         return 'other'
 
-    # 1. Custom / explicit header override (useful for apps and automated testing)
+    # 1. Custom / explicit header override (validated against known platforms)
     explicit = request.META.get('HTTP_X_PLATFORM') or (request.headers.get('X-Platform') if hasattr(request, 'headers') else None)
     if explicit:
         val = explicit.strip().lower()
         if val in ('windows', 'android', 'ios', 'macos', 'linux', 'other'):
             return val
-        return val[:32]
+        return 'other'
 
     # 2. Sec-CH-UA-Platform client hint
     ch = request.META.get('HTTP_SEC_CH_UA_PLATFORM', '').strip('"\'- ').lower()
@@ -255,7 +254,8 @@ def enforce_platform_session_login(request, user):
         oldest.delete()
 
     # Step 3: Register or update current platform session record
-    ip_addr = request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')[0].strip() or request.META.get('REMOTE_ADDR', '')
+    from accounts.throttling import get_client_ip
+    ip_addr = (get_client_ip(request) or '')[:45]
     ua_str = (request.META.get('HTTP_USER_AGENT') or '')[:255]
 
     UserPlatformSession.objects.update_or_create(
@@ -408,36 +408,77 @@ def validate_uploaded_media(file_obj, max_size_mb: int = 10, allowed_exts: tuple
         if not header.startswith(b'%PDF-'):
             return False, "Invalid PDF file: Missing standard PDF header."
 
-    # 6. ZIP archive inspection & Zipbomb defense
+    # 6. ZIP archive inspection & Zipbomb defense (header + bounded streaming decompression)
     elif ext == 'zip':
         import zipfile
+        import stat
+        max_uncompressed_bytes = 25 * 1024 * 1024
+        max_entries = 25
+        max_ratio = 20.0
+        chunk_size = 64 * 1024
+        nested_exts = ('.zip', '.tar', '.gz', '.bz2', '.xz', '.7z', '.rar', '.tgz')
         try:
             file_obj.seek(pos)
             with zipfile.ZipFile(file_obj, 'r') as zf:
                 infos = zf.infolist()
-                if len(infos) > 25:
+                if len(infos) > max_entries:
                     file_obj.seek(pos)
-                    return False, "ZIP archive contains too many files (maximum allowed is 25)."
+                    return False, f"ZIP archive contains too many files (maximum allowed is {max_entries})."
 
-                total_uncompressed = sum(info.file_size for info in infos)
+                total_declared = sum(info.file_size for info in infos)
                 compressed_size = max(file_obj.size, 1)
 
-                if total_uncompressed > 25 * 1024 * 1024:
+                if total_declared > max_uncompressed_bytes:
                     file_obj.seek(pos)
                     return False, "ZIP archive decompressed size exceeds the 25 MB safety limit."
 
-                if (total_uncompressed / compressed_size) > 10.0 and total_uncompressed > 1024 * 1024:
+                if (total_declared / compressed_size) > 10.0 and total_declared > 256 * 1024:
                     file_obj.seek(pos)
                     return False, "ZIP archive rejected: Compression ratio exceeds safe limits (potential zipbomb)."
 
+                if (total_declared / compressed_size) > max_ratio:
+                    file_obj.seek(pos)
+                    return False, "ZIP archive rejected: Compression ratio exceeds maximum allowed limit."
+
+                actual_total_bytes = 0
                 for info in infos:
+                    if info.flag_bits & 0x1:
+                        file_obj.seek(pos)
+                        return False, "Encrypted ZIP archives are not permitted."
+                    # Reject symlinks stored inside archive
+                    if stat.S_ISLNK((info.external_attr >> 16) & 0xFFFF):
+                        file_obj.seek(pos)
+                        return False, "Symbolic links inside ZIP archives are not permitted."
                     filename = info.filename.lower()
-                    if filename.endswith('.zip') or filename.endswith('.tar') or filename.endswith('.gz'):
+                    if any(filename.endswith(ne) for ne in nested_exts):
                         file_obj.seek(pos)
                         return False, "Nested archives are not permitted inside ZIP uploads."
                     if '..' in info.filename or info.filename.startswith(('/', '\\')):
                         file_obj.seek(pos)
                         return False, "ZIP archive contains unsafe path references."
+                    if info.is_dir():
+                        continue
+                    if info.compress_size <= 0 and info.file_size > 0:
+                        file_obj.seek(pos)
+                        return False, "Malformed ZIP entry metadata."
+                    if info.compress_size > 0 and (info.file_size / info.compress_size) > max_ratio and info.file_size > 64 * 1024:
+                        file_obj.seek(pos)
+                        return False, "ZIP entry compression ratio exceeds safe limits."
+
+                    entry_bytes = 0
+                    with zf.open(info, 'r') as entry_stream:
+                        while True:
+                            chunk = entry_stream.read(chunk_size)
+                            if not chunk:
+                                break
+                            entry_bytes += len(chunk)
+                            actual_total_bytes += len(chunk)
+                            if actual_total_bytes > max_uncompressed_bytes or entry_bytes > max_uncompressed_bytes:
+                                file_obj.seek(pos)
+                                return False, "ZIP archive actual decompressed stream exceeds the 25 MB safety limit."
+                            if (actual_total_bytes / compressed_size) > max_ratio and actual_total_bytes > 256 * 1024:
+                                file_obj.seek(pos)
+                                return False, "ZIP archive stream ratio indicates a potential zipbomb."
             file_obj.seek(pos)
         except zipfile.BadZipFile:
             file_obj.seek(pos)

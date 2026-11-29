@@ -1,7 +1,7 @@
 // Campus Nexus - Progressive Web App Service Worker
 // Provides Network-First navigation with offline fallback, asset caching, and Web Push notifications
 
-const CACHE_NAME = 'campus-nexus-v8';
+const CACHE_NAME = 'campus-nexus-v9';
 const PRECACHE_URLS = [
     '/offline/',
     '/static/img/pwa/icon-192x192.png',
@@ -72,7 +72,7 @@ self.addEventListener('fetch', function(event) {
                 return caches.match('/offline/').then(function(offlineResponse) {
                     return offlineResponse || new Response(
                         '<h1>Campus Nexus is Offline</h1><p>Please check your internet connection.</p>',
-                        { headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+                        { status: 503, statusText: 'Service Unavailable', headers: { 'Content-Type': 'text/html; charset=utf-8' } }
                     );
                 });
             })
@@ -92,7 +92,9 @@ self.addEventListener('fetch', function(event) {
                 }
                 return networkResponse;
             }).catch(function() {
-                return caches.match(request);
+                return caches.match(request).then(function(cached) {
+                    return cached || new Response('', { status: 503, statusText: 'Service Unavailable' });
+                });
             })
         );
         return;
@@ -110,7 +112,9 @@ self.addEventListener('fetch', function(event) {
                 }
                 return networkResponse;
             }).catch(function() {
-                return caches.match(request);
+                return caches.match(request).then(function(cached) {
+                    return cached || new Response('', { status: 503, statusText: 'Service Unavailable' });
+                });
             })
         );
         return;
@@ -129,7 +133,7 @@ self.addEventListener('fetch', function(event) {
                     }
                     return networkResponse;
                 }).catch(function() {
-                    return cachedResponse;
+                    return cachedResponse || new Response('', { status: 503, statusText: 'Service Unavailable' });
                 });
                 return cachedResponse || fetchPromise;
             })
@@ -137,11 +141,13 @@ self.addEventListener('fetch', function(event) {
         return;
     }
 
-    // 3. All other local GET requests: Network-First
+    // 5. All other local GET requests: Network-First
     if (url.origin === self.location.origin) {
         event.respondWith(
             fetch(request).catch(function() {
-                return caches.match(request);
+                return caches.match(request).then(function(cached) {
+                    return cached || new Response('', { status: 503, statusText: 'Service Unavailable' });
+                });
             })
         );
     }
@@ -150,7 +156,12 @@ self.addEventListener('fetch', function(event) {
 self.addEventListener('push', function(event) {
     if (!event.data) return;
     try {
-        const payload = event.data.json();
+        let payload;
+        try {
+            payload = event.data.json();
+        } catch (parseErr) {
+            payload = { title: 'Campus Nexus', body: event.data.text() || '' };
+        }
         const title = payload.title || 'Campus Nexus';
         const rawUrl = payload.url || '/dashboard/';
         const iconPath = payload.icon || '/static/img/pwa/icon-192x192.png';
@@ -165,11 +176,12 @@ self.addEventListener('push', function(event) {
             body: payload.body || payload.content || '',
             icon: resolvedIcon,
             badge: resolvedBadge,
-            vibrate: [200, 100, 200],
+            vibrate: [250, 100, 250, 100, 250],
             tag: pushTag,
             renotify: true,
             requireInteraction: true,
             silent: false,
+            timestamp: payload.timestamp_ms || Date.now(),
             data: {
                 url: rawUrl,
                 tag: pushTag,
@@ -184,7 +196,7 @@ self.addEventListener('push', function(event) {
                 const clientList = results[0] || [];
                 const existingWithTag = results[1] || [];
 
-                // Avoid double-buzzing if the WebSocket layer just showed this exact event tag
+                // Avoid double-buzzing/coalescing if an active tab/SW already displayed this exact event tag
                 const now = Date.now();
                 if (pushTag !== 'nexus-notification' && existingWithTag.some(function(n) {
                     return !n.timestamp || (now - n.timestamp) < 15000;

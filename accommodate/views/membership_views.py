@@ -5,6 +5,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from psycopg.types.range import Range
+from accounts.views import verified_student_required
 
 from accommodate.exceptions import (
     ApplicationStateError,
@@ -29,6 +30,7 @@ from accommodate.services.membership_service import (
 
 
 @login_required
+@verified_student_required
 def my_groups_view(request: HttpRequest) -> HttpResponse:
     """Consolidated hub of user's active groups, past stays, and sent applications."""
     data = get_user_memberships(request.user)
@@ -43,6 +45,7 @@ def my_groups_view(request: HttpRequest) -> HttpResponse:
 
 
 @login_required
+@verified_student_required
 @require_POST
 def update_dates_view(request: HttpRequest, membership_id) -> HttpResponse:
     """Active occupant adjusts their declared stay period."""
@@ -79,6 +82,7 @@ def update_dates_view(request: HttpRequest, membership_id) -> HttpResponse:
 
 
 @login_required
+@verified_student_required
 @require_POST
 def leave_group_view(request: HttpRequest, membership_id) -> HttpResponse:
     """Voluntary exit from an accommodation group."""
@@ -106,6 +110,7 @@ def leave_group_view(request: HttpRequest, membership_id) -> HttpResponse:
 
 
 @login_required
+@verified_student_required
 @require_POST
 def remove_member_view(request: HttpRequest, membership_id) -> HttpResponse:
     """Group owner removes an occupant with a structured reason category."""

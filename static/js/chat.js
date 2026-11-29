@@ -109,7 +109,7 @@ document.addEventListener('DOMContentLoaded', function () {
         };
 
         socket.onclose = function (e) {
-            if (e.code === 4001 || e.code === 4003 || !hasOpened) {
+            if (e.code === 4001 || e.code === 4003) {
                 isTerminated = true;
                 if (e.code === 4001 || e.code === 4003) {
                     disableChatUI('Chat session ended.');

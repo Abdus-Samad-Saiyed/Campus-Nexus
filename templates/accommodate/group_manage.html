@@ -63,10 +63,10 @@
                             {% endif %}
 
                             <!-- Peer Objections if present -->
-                            {% if app.objections.all %}
+                            {% if app.active_objections %}
                                 <div class="alert alert-warning py-2 px-3 small mb-3">
                                     <strong class="d-block mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Advisory Objections from Flatmates:</strong>
-                                    {% for obj in app.objections.all %}
+                                    {% for obj in app.active_objections %}
                                         <div>&bull; <strong>{{ obj.objector_membership.user.display_name }}</strong>: {{ obj.reason|default:"Raised peer concern" }}</div>
                                     {% endfor %}
                                 </div>

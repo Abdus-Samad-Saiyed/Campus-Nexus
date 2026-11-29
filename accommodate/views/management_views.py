@@ -10,6 +10,7 @@ from django.views.decorators.http import require_POST
 from psycopg.types.range import Range
 
 from accounts.models import User
+from accounts.views import verified_student_required
 from accommodate.exceptions import (
     ApplicationStateError,
     GroupStateError,
@@ -39,6 +40,7 @@ from accommodate.services.ownership_service import claim_ownership, transfer_own
 
 
 @login_required
+@verified_student_required
 def group_create_view(request: HttpRequest) -> HttpResponse:
     """Form to initiate a new student accommodation group."""
     if request.method == 'POST':
@@ -124,14 +126,18 @@ def group_create_view(request: HttpRequest) -> HttpResponse:
                 stay_location = None
 
         if not stay_location and google_place_id:
-            lat = Decimal(lat_str) if lat_str else None
-            lng = Decimal(lng_str) if lng_str else None
+            try:
+                lat = Decimal(lat_str) if lat_str else None
+                lng = Decimal(lng_str) if lng_str else None
+            except (InvalidOperation, ValueError, TypeError):
+                lat = None
+                lng = None
             stay_location, _ = AccommodationStayLocation.objects.get_or_create(
                 google_place_id=google_place_id,
                 defaults={
                     'name': lodging_name or location_within_city,
                     'city': destination_city,
-                    'location_area': location_within_city,
+                    'location_within_city': location_within_city,
                     'formatted_address': formatted_address or lodging_name,
                     'latitude': lat,
                     'longitude': lng,
@@ -170,6 +176,7 @@ def group_create_view(request: HttpRequest) -> HttpResponse:
 
 
 @login_required
+@verified_student_required
 def group_manage_view(request: HttpRequest, group_id) -> HttpResponse:
     """Owner's management console for admissions, member roster, and settings."""
     group = get_object_or_404(AccommodationGroup, id=group_id)
@@ -188,13 +195,14 @@ def group_manage_view(request: HttpRequest, group_id) -> HttpResponse:
         'inbox': inbox,
         'active_memberships': active_memberships,
         'active_members_count': len(active_memberships),
-        'capacity_left': (group.member_limit - len(active_memberships)) if group.member_limit else None,
+        'capacity_left': max(0, group.member_limit - len(active_memberships)) if group.member_limit is not None else None,
         'google_maps_api_key': getattr(settings, 'GOOGLE_MAPS_API_KEY', ''),
     }
     return render(request, 'accommodate/group_manage.html', context)
 
 
 @login_required
+@verified_student_required
 def group_edit_view(request: HttpRequest, group_id) -> HttpResponse:
     """Edit group descriptive metadata, admission mode, and member capacity."""
     group = get_object_or_404(AccommodationGroup, id=group_id)
@@ -241,12 +249,12 @@ def group_edit_view(request: HttpRequest, group_id) -> HttpResponse:
                 title=title or None,
                 destination_city=destination_city or None,
                 location_within_city=location_within_city or None,
-                lodging_name=lodging_name or None,
-                maps_url=maps_url or None,
-                description=description or None,
+                lodging_name=lodging_name,
+                maps_url=maps_url,
+                description=description,
                 estimated_cost_amount=estimated_cost,
                 estimated_cost_basis=cost_basis or None,
-                cost_note=cost_note or None,
+                cost_note=cost_note,
             )
 
             update_member_limit(group.id, request.user, member_limit)
@@ -263,6 +271,7 @@ def group_edit_view(request: HttpRequest, group_id) -> HttpResponse:
 
 
 @login_required
+@verified_student_required
 @require_POST
 def group_toggle_recruitment_view(request: HttpRequest, group_id) -> HttpResponse:
     """Toggle recruitment status between OPEN and CLOSED."""
@@ -279,6 +288,7 @@ def group_toggle_recruitment_view(request: HttpRequest, group_id) -> HttpRespons
 
 
 @login_required
+@verified_student_required
 @require_POST
 def group_transfer_ownership_view(request: HttpRequest, group_id) -> HttpResponse:
     """Transfer owner role to another active member."""
@@ -296,6 +306,7 @@ def group_transfer_ownership_view(request: HttpRequest, group_id) -> HttpRespons
 
 
 @login_required
+@verified_student_required
 @require_POST
 def group_claim_ownership_view(request: HttpRequest, group_id) -> HttpResponse:
     """Claim abandoned ownership if current owner departed."""

@@ -190,39 +190,43 @@ def _handle_feedback_post(request: HttpRequest, error_redirect: str = "feedback"
     clean_contact = re.sub(r'[\s\-_/]', '', submitter_contact).strip().upper() if submitter_contact else ""
     clean_name = re.sub(r'[\s\-_/]', '', submitter_name).strip().upper() if submitter_name else ""
 
+    from accounts.demo import is_guest_demo
+    can_resolve_proxy = bool(request.user.is_authenticated and not is_guest_demo(request))
+
     target_user = None
     candidate_enrollment = ""
 
-    # Check if submitter_contact is or looks like an enrollment number
-    if clean_contact:
-        user_by_contact = User.objects.filter(enrollment_number__iexact=clean_contact).first()
-        if user_by_contact:
-            target_user = user_by_contact
-            candidate_enrollment = user_by_contact.enrollment_number
-        elif _is_enrollment_like(submitter_contact):
-            candidate_enrollment = clean_contact
+    if can_resolve_proxy:
+        # Check if submitter_contact is or looks like an enrollment number
+        if clean_contact:
+            user_by_contact = User.objects.filter(enrollment_number__iexact=clean_contact).first()
+            if user_by_contact:
+                target_user = user_by_contact
+                candidate_enrollment = user_by_contact.enrollment_number
+            elif _is_enrollment_like(submitter_contact):
+                candidate_enrollment = clean_contact
 
-    # If contact was not an enrollment, check if submitter provided enrollment in name field
-    if not target_user and clean_name:
-        user_by_name = User.objects.filter(enrollment_number__iexact=clean_name).first()
-        if user_by_name:
-            target_user = user_by_name
-            candidate_enrollment = user_by_name.enrollment_number
-        elif _is_enrollment_like(submitter_name):
-            candidate_enrollment = clean_name
+        # If contact was not an enrollment, check if submitter provided enrollment in name field
+        if not target_user and clean_name:
+            user_by_name = User.objects.filter(enrollment_number__iexact=clean_name).first()
+            if user_by_name:
+                target_user = user_by_name
+                candidate_enrollment = user_by_name.enrollment_number
+            elif _is_enrollment_like(submitter_name):
+                candidate_enrollment = clean_name
 
-    # Check 1: During bug reports, you cannot make a report against a person whose enrollment doesn't exist
-    if feedback_type == 'BUG' and candidate_enrollment and not target_user:
-        messages.error(
-            request,
-            f"Enrollment number '{candidate_enrollment}' does not exist in the student registry. "
-            f"You cannot submit a bug report against a person whose enrollment does not exist."
-        )
-        return redirect(error_redirect)
+        # Check 1: During bug reports, you cannot make a report against a person whose enrollment doesn't exist
+        if feedback_type == 'BUG' and candidate_enrollment and not target_user:
+            messages.error(
+                request,
+                f"Enrollment number '{candidate_enrollment}' does not exist in the student registry. "
+                f"You cannot submit a bug report against a person whose enrollment does not exist."
+            )
+            return redirect(error_redirect)
 
-    # Fallback to authenticated user if no specific target user was resolved and no other enrollment candidate was provided
-    if not target_user and not candidate_enrollment and request.user.is_authenticated:
-        target_user = request.user
+        # Fallback to authenticated user if no specific target user was resolved and no other enrollment candidate was provided
+        if not target_user and not candidate_enrollment:
+            target_user = request.user
 
     attributed_user = target_user
     reported_by_user = request.user if request.user.is_authenticated else None
@@ -235,14 +239,14 @@ def _handle_feedback_post(request: HttpRequest, error_redirect: str = "feedback"
 
         # If name doesn't match or was left blank, veto to the name attached to the enrollment
         if not norm_submitted or norm_submitted != norm_expected:
-            submitter_name = expected_name
+            submitter_name = expected_name[:100]
         else:
-            submitter_name = expected_name
+            submitter_name = expected_name[:100]
 
         if candidate_enrollment:
-            submitter_contact = target_user.enrollment_number
+            submitter_contact = target_user.enrollment_number[:100]
         else:
-            submitter_contact = submitter_contact or target_user.enrollment_number or target_user.phone_number
+            submitter_contact = (submitter_contact or target_user.enrollment_number or target_user.phone_number)[:100]
     else:
         submitter_name = submitter_name or "Anonymous Student"
         submitter_contact = submitter_contact or ""
@@ -255,9 +259,12 @@ def _handle_feedback_post(request: HttpRequest, error_redirect: str = "feedback"
             messages.error(request, f"Attachment error: {err_msg}")
             return redirect(error_redirect)
 
-    module_category = request.POST.get('module_category', 'OTHER').strip().upper()
-    if module_category not in dict(PlatformFeedback.MODULE_CHOICES):
+    if feedback_type == 'PROPOSAL':
         module_category = 'OTHER'
+    else:
+        module_category = request.POST.get('module_category', 'OTHER').strip().upper()
+        if module_category not in dict(PlatformFeedback.MODULE_CHOICES):
+            module_category = 'OTHER'
     is_private = request.POST.get('is_private') in ('1', 'true', 'on', True)
 
     feedback = PlatformFeedback.objects.create(
@@ -353,10 +360,7 @@ def feedback_view(request: HttpRequest) -> HttpResponse:
     # User-centric metrics for authenticated user
     my_stats = None
     if request.user.is_authenticated:
-        user_filter = Q(user=request.user)
-        if request.user.enrollment_number:
-            user_filter |= Q(submitter_contact__icontains=request.user.enrollment_number)
-        my_qs = PlatformFeedback.objects.filter(user_filter)
+        my_qs = PlatformFeedback.objects.filter(user=request.user)
         my_stats = {
             'total': my_qs.count(),
             'bugs': my_qs.filter(feedback_type='BUG').count(),
@@ -367,9 +371,10 @@ def feedback_view(request: HttpRequest) -> HttpResponse:
         if view_filter == 'mine':
             qs = my_qs
 
-    # Community Bug Hunters Leaderboard
+    # Community Bug Hunters Leaderboard (public entries only)
     leaderboard = list(
         PlatformFeedback.objects
+        .filter(is_private=False)
         .exclude(submitter_name='')
         .values('submitter_name')
         .annotate(
@@ -455,7 +460,15 @@ def edit_feedback_view(request: HttpRequest, feedback_id: int) -> HttpResponse:
                 "feedback_types": PlatformFeedback.FEEDBACK_TYPES,
             })
 
-        if module_category not in dict(PlatformFeedback.MODULE_CHOICES):
+        if len(title) > 200 or len(description) > 5000:
+            messages.error(request, "Title must be at most 200 characters and description at most 5000 characters.")
+            return render(request, "nexus/feedback_edit.html", {
+                "feedback": feedback,
+                "module_choices": PlatformFeedback.MODULE_CHOICES,
+                "feedback_types": PlatformFeedback.FEEDBACK_TYPES,
+            })
+
+        if feedback.feedback_type == "PROPOSAL" or module_category not in dict(PlatformFeedback.MODULE_CHOICES):
             module_category = "OTHER"
 
         attachment = request.FILES.get('attachment')

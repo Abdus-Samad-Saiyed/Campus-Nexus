@@ -35,7 +35,7 @@
             Campus Nexus infrastructure, database connection pool, and ASGI runtime verified at {{ payload.timestamp }}.
         </p>
         <span class="badge {% if db_ok %}bg-success{% else %}bg-danger{% endif %} px-3 py-1 rounded-pill">
-            HTTP {{ status_code }} OK
+            HTTP {{ status_code }} {% if db_ok %}OK{% else %}ERROR{% endif %}
         </span>
     </div>
 

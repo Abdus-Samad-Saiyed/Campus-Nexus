@@ -23,14 +23,25 @@ from django.template.defaultfilters import date as date_filter
 class FriendChatConsumer(AsyncWebsocketConsumer):
 
     async def _is_connection_authorized(self) -> bool:
-        """Verify both users are authenticated, active, verified, not soft-deleted, and not self."""
+        """Verify both users are authenticated, active, verified, not soft-deleted, not self, and confirmed friends."""
         if not self.user or not self.user.is_authenticated or not self.user.is_active or getattr(self.user, 'is_deleted', False):
             return False
         if not self.friend or not self.friend.is_active or getattr(self.friend, 'is_deleted', False):
             return False
         if self.user.id == self.friend.id:
             return False
+        if not await self._user_and_friend_verified():
+            return False
+        if not await self._are_friends():
+            return False
         return True
+
+    @database_sync_to_async
+    def _user_and_friend_verified(self) -> bool:
+        from coordinate.policies import is_verified_student
+        return (self.user.is_staff or self.user.is_superuser or is_verified_student(self.user)) and (
+            self.friend.is_staff or self.friend.is_superuser or getattr(self.friend, 'verified', False)
+        )
 
     async def connect(self):
         self.user = self.scope.get('user')
@@ -438,7 +449,11 @@ class FriendChatConsumer(AsyncWebsocketConsumer):
             ).update(is_read=True, read_at=now)
             if updated:
                 return now
-            msg = DirectMessage.objects.filter(id=message_id).first()
+            msg = DirectMessage.objects.filter(
+                id=message_id,
+                sender=self.friend,
+                recipient=self.user,
+            ).first()
             return msg.read_at if (msg and msg.read_at) else now
         except Exception:
             return None

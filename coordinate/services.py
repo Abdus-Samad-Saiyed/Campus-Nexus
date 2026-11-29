@@ -247,8 +247,14 @@ def approve_ride_join_request(
         if not join_req:
             return False, "Pending join request not found.", {"code": "REQUEST_NOT_FOUND"}
 
+        if ride.status in ('COMPLETED', 'CANCELLED'):
+            return False, f"Cannot approve request: ride is {ride.status.lower()}.", {"code": "RIDE_NOT_OPEN"}
+
         if ride.is_full():
             return False, "Cannot approve request: ride is already full.", {"code": "RIDE_FULL"}
+
+        if ride.status != 'OPEN':
+            return False, f"Cannot approve request: ride is {ride.status.lower()}.", {"code": "RIDE_NOT_OPEN"}
 
         if timezone.now() >= ride.departure_time:
             return False, "Cannot approve request: ride has already departed.", {"code": "RIDE_DEPARTED"}
@@ -257,6 +263,11 @@ def approve_ride_join_request(
             join_req.status = 'DECLINED'
             join_req.reviewed_at = timezone.now()
             join_req.save(update_fields=['status', 'reviewed_at'])
+            try:
+                transition_participant_state(ride=ride, user=join_req.user, target_status=ParticipantStatus.DECLINED)
+            except Exception:
+                pass
+            revoke_ride_consent(ride, join_req.user)
             return False, f"{join_req.user.enrollment_number} already joined another ride overlapping this departure time.", {
                 "code": "ACTIVE_RIDE_EXISTS"
             }
@@ -267,6 +278,7 @@ def approve_ride_join_request(
             user=join_req.user,
             target_status=ParticipantStatus.CONFIRMED,
         )
+        ride.left_users.remove(join_req.user)
         join_req.status = 'APPROVED'
         join_req.reviewed_at = timezone.now()
         join_req.save(update_fields=['status', 'reviewed_at'])
@@ -348,6 +360,7 @@ def decline_ride_join_request(
             transition_participant_state(ride=ride, user=join_req.user, target_status=ParticipantStatus.DECLINED)
         except Exception:
             pass
+        revoke_ride_consent(ride, join_req.user)
 
         try:
             from accounts.notifications import send_user_notification
@@ -376,7 +389,7 @@ def promote_waitlist_passenger(ride: RideRequest) -> Optional[User]:
     Promote next eligible waitlisted student to confirmed passenger.
     Never synthesizes contact-sharing consent.
     """
-    if ride.is_full() or ride.status not in ('OPEN', 'FULL'):
+    if ride.is_full() or ride.status not in ('OPEN', 'FULL') or ride.departure_time <= timezone.now():
         return None
 
     while True:
@@ -408,6 +421,7 @@ def promote_waitlist_passenger(ride: RideRequest) -> Optional[User]:
                 user=candidate,
                 target_status=ParticipantStatus.CONFIRMED,
             )
+            ride.left_users.remove(candidate)
             RideMessage.objects.create(
                 ride=ride,
                 author=candidate,
@@ -423,6 +437,19 @@ def promote_waitlist_passenger(ride: RideRequest) -> Optional[User]:
                     share_contact=True,
                 )
             ride.sync_status()
+            try:
+                channel_layer = get_channel_layer()
+                if channel_layer:
+                    async_to_sync(channel_layer.group_send)(
+                        f'ride_{ride.id}',
+                        {
+                            'type': 'system.notice',
+                            'action': 'waitlist_promoted',
+                            'content': f"🔔 Standby Promotion: {candidate.enrollment_number} moved from standby to confirmed passenger!",
+                        }
+                    )
+            except Exception:
+                pass
             try:
                 from accounts.notifications import send_user_notification
                 send_user_notification(
@@ -440,6 +467,15 @@ def promote_waitlist_passenger(ride: RideRequest) -> Optional[User]:
             except Exception:
                 pass
             return candidate
+        else:
+            try:
+                transition_participant_state(
+                    ride=ride,
+                    user=candidate,
+                    target_status=ParticipantStatus.CANCELLED,
+                )
+            except Exception:
+                pass
 
 
 def leave_ride_service(ride_id: int, user: User) -> Tuple[bool, str, Dict[str, Any]]:
@@ -467,8 +503,15 @@ def leave_ride_service(ride_id: int, user: User) -> Tuple[bool, str, Dict[str, A
 
         remaining_count = RideParticipant.objects.filter(ride=ride).count()
         if remaining_count == 0:
+            now = timezone.now()
             ride.status = 'CANCELLED'
             ride.save(update_fields=['status'])
+            RideJoinRequest.objects.filter(ride=ride, status='PENDING').update(status='CANCELLED', reviewed_at=now)
+            RideWaitlist.objects.filter(ride=ride).delete()
+            RideParticipant.all_rows.filter(
+                ride=ride, status__in=[ParticipantStatus.PENDING, ParticipantStatus.WAITLISTED]
+            ).update(status=ParticipantStatus.CANCELLED, is_revoked=True, revoked_at=now)
+            RideConsent.objects.filter(ride=ride).update(is_revoked=True, revoked_at=now, share_contact_details=False)
             return True, "Successfully left ride. Ride cancelled as no participants remain.", {"promoted": None, "closed": True}
 
         if ride.creator_id == user.id:
@@ -530,6 +573,9 @@ def kick_passenger_service(ride_id: int, host_user: User, passenger_user: User) 
         )
         if not ride:
             return False, "Ride not found or you are not the creator."
+
+        if ride.status in ('COMPLETED', 'CANCELLED') or ride.departure_time + datetime.timedelta(hours=2) <= timezone.now():
+            return False, "Cannot kick a passenger after the ride has concluded."
 
         if host_user == passenger_user:
             return False, "Cannot kick yourself from your own ride."
@@ -601,8 +647,10 @@ def cancel_ride_service(ride_id: int, host_user: User) -> Tuple[bool, str]:
         ride.status = 'CANCELLED'
         ride.save(update_fields=['status'])
 
-        # Bulk transition pending/waitlisted rows to CANCELLED
+        # Bulk transition pending/waitlisted rows and requests to CANCELLED
         now = timezone.now()
+        RideJoinRequest.objects.filter(ride=ride, status='PENDING').update(status='CANCELLED', reviewed_at=now)
+        RideWaitlist.objects.filter(ride=ride).delete()
         RideParticipant.all_rows.filter(
             ride=ride, status__in=[ParticipantStatus.PENDING, ParticipantStatus.WAITLISTED]
         ).update(status=ParticipantStatus.CANCELLED, is_revoked=True, revoked_at=now)

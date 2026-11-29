@@ -29,7 +29,7 @@
                 </button>
             </form>
         </div>
-    {% elif not has_active_ride and ride.status == 'OPEN' %}
+    {% elif not ride.has_overlap and not has_overlap and ride.status == 'OPEN' %}
         <form method="POST"
               action="{% url 'join_ride' ride.id %}"
               hx-post="{% url 'join_ride' ride.id %}"
@@ -49,7 +49,7 @@
         </button>
     {% else %}
         <button class="btn btn-dark-custom w-100 rounded-pill text-secondary" disabled>
-            <i class="bi bi-dash-circle me-1"></i> Already in a Ride
+            <i class="bi bi-dash-circle me-1"></i> Overlapping Ride
         </button>
     {% endif %}
 </div>

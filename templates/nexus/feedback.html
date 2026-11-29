@@ -335,7 +335,7 @@
                 <input type="hidden" name="view" value="{{ view_filter }}">
             {% endif %}
 
-            <div class="col-12 col-md-5">
+            <div class="col-12 col-md-4">
                 <div class="position-relative">
                     <input type="text"
                            name="q"
@@ -347,7 +347,7 @@
                 </div>
             </div>
 
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md-2">
                 <select name="type" class="form-select bg-dark border-secondary text-light" onchange="this.form.submit()">
                     <option value="">All Categories</option>
                     {% for code, label in feedback_types %}
@@ -374,7 +374,7 @@
                 </select>
             </div>
 
-            <div class="col-12 col-md-1 d-flex gap-1">
+            <div class="col-6 col-md-2 d-flex gap-1">
                 <button type="submit" class="btn btn-green flex-grow-1">Filter</button>
                 {% if search_query or selected_type or selected_status or selected_module or view_filter %}
                     <a href="{% url 'feedback' %}" class="btn btn-dark-custom text-secondary" title="Reset Filters"><i class="bi bi-x-lg"></i></a>
@@ -430,22 +430,24 @@
                                     {% endif %}
 
                                     {% if fb.status == 'OPEN' %}
-                                        <span class="badge bg-warning-subtle text-warning border border-warning-subtle d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold" style="font-size: 0.72rem;">
+                                        <span data-feedback-status-badge class="badge bg-warning-subtle text-warning border border-warning-subtle d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold" style="font-size: 0.72rem;">
                                             <i class="bi bi-hourglass-split"></i> Open
                                         </span>
                                     {% elif fb.status == 'IN_REVIEW' %}
-                                        <span class="badge bg-info-subtle text-info border border-info-subtle d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold" style="font-size: 0.72rem;">
+                                        <span data-feedback-status-badge class="badge bg-info-subtle text-info border border-info-subtle d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold" style="font-size: 0.72rem;">
                                             <i class="bi bi-arrow-repeat"></i> In Review
                                         </span>
                                     {% elif fb.status == 'RESOLVED' %}
-                                        <span class="badge bg-success-subtle text-success border border-success-subtle d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold" style="font-size: 0.72rem;">
+                                        <span data-feedback-status-badge class="badge bg-success-subtle text-success border border-success-subtle d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold" style="font-size: 0.72rem;">
                                             <i class="bi bi-check2-circle"></i> Resolved
                                         </span>
                                     {% endif %}
 
-                                    <span class="badge bg-secondary-subtle text-secondary border border-secondary d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold" style="font-size: 0.72rem;">
-                                        <i class="bi bi-grid-fill"></i> {{ fb.get_module_category_display|default:"General" }}
-                                    </span>
+                                    {% if fb.feedback_type != 'PROPOSAL' %}
+                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold" style="font-size: 0.72rem;">
+                                            <i class="bi bi-grid-fill"></i> {{ fb.get_module_category_display|default:"General" }}
+                                        </span>
+                                    {% endif %}
                                     {% if fb.is_private %}
                                         <span class="badge bg-danger-subtle text-danger border border-danger-subtle d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold" style="font-size: 0.72rem;">
                                             <i class="bi bi-shield-lock-fill"></i> Private
@@ -461,7 +463,7 @@
 
                         <!-- Structured Description Container -->
                         <div class="feedback-desc-box mb-3">
-                            <div style="line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; word-break: break-word;">{{ fb.description }}</div>
+                            <div style="line-height: 1.6; white-space: normal; overflow-wrap: anywhere; word-break: break-word;">{{ fb.description|linebreaksbr }}</div>
                         </div>
 
                         {% if fb.attachment %}
@@ -530,7 +532,7 @@
                                 {% endif %}
                                 {% if is_admin %}
                                     {% if fb.status == 'OPEN' %}
-                                        <form method="POST" action="{% url 'admin_update_feedback_status' fb.id %}" class="m-0 d-inline flex-shrink-0">
+                                        <form method="POST" action="{% url 'admin_update_feedback_status' fb.id %}" class="m-0 d-inline flex-shrink-0 feedback-status-form" data-feedback-id="{{ fb.id }}">
                                             {% csrf_token %}
                                             <input type="hidden" name="status" value="IN_REVIEW">
                                             <input type="hidden" name="next" value="{{ request.get_full_path }}">
@@ -540,7 +542,7 @@
                                         </form>
                                     {% endif %}
                                     {% if fb.status != 'RESOLVED' %}
-                                        <form method="POST" action="{% url 'admin_complete_feedback' fb.id %}" class="m-0 d-inline flex-shrink-0">
+                                        <form method="POST" action="{% url 'admin_complete_feedback' fb.id %}" class="m-0 d-inline flex-shrink-0 feedback-status-form" data-feedback-id="{{ fb.id }}">
                                             {% csrf_token %}
                                             <input type="hidden" name="next" value="{{ request.get_full_path }}">
                                             <button type="submit" class="btn btn-outline-success btn-sm py-1 px-2.5 d-inline-flex align-items-center gap-1 text-nowrap" style="font-size: 0.75rem; border-radius: 999px;">
@@ -610,6 +612,58 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
+
+    document.querySelectorAll('.feedback-status-form').forEach(function(form) {
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const submitBtn = form.querySelector('button[type="submit"]');
+            if (submitBtn) submitBtn.disabled = true;
+            try {
+                const body = new FormData(form);
+                const csrfInput = form.querySelector('input[name="csrfmiddlewaretoken"]');
+                const resp = await fetch(form.action, {
+                    method: 'POST',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json',
+                        ...(csrfInput ? { 'X-CSRFToken': csrfInput.value } : {}),
+                    },
+                    body: body,
+                    credentials: 'same-origin',
+                });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.error || 'Update failed');
+
+                const card = form.closest('.feedback-card');
+                if (card) {
+                    const statusBadge = card.querySelector('[data-feedback-status-badge]');
+                    if (statusBadge) {
+                        if (data.status === 'IN_REVIEW') {
+                            statusBadge.className = 'badge bg-info-subtle text-info border border-info-subtle d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold';
+                            statusBadge.innerHTML = '<i class="bi bi-arrow-repeat"></i> In Review';
+                        } else if (data.status === 'RESOLVED') {
+                            statusBadge.className = 'badge bg-success-subtle text-success border border-success-subtle d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold';
+                            statusBadge.innerHTML = '<i class="bi bi-check2-circle"></i> Resolved';
+                        } else {
+                            statusBadge.className = 'badge bg-warning-subtle text-warning border border-warning-subtle d-inline-flex align-items-center gap-1 py-1 px-2 fw-semibold';
+                            statusBadge.innerHTML = '<i class="bi bi-hourglass-split"></i> Open';
+                        }
+                    }
+                    if (data.status === 'IN_REVIEW') {
+                        form.remove();
+                    } else if (data.status === 'RESOLVED') {
+                        card.querySelectorAll('.feedback-status-form').forEach(function(f) { f.remove(); });
+                        const editLink = card.querySelector('.feedback-card-actions a[href*="/edit/"]');
+                        if (editLink) editLink.remove();
+                    }
+                }
+            } catch (err) {
+                if (submitBtn) submitBtn.disabled = false;
+                form.submit();
+            }
+        });
+    });
 });
 
 function routeToGitHubIssue() {

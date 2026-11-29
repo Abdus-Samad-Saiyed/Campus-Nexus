@@ -25,6 +25,7 @@ class AccommodateApiTests(TestCase):
             enrollment_number="2023BCSE001",
             first_name="Alice",
             last_name="Owner",
+            verified=True,
         )
         self.applicant = User.objects.create_user(
             username="2023BCSE002",
@@ -32,6 +33,7 @@ class AccommodateApiTests(TestCase):
             enrollment_number="2023BCSE002",
             first_name="Bob",
             last_name="Applicant",
+            verified=True,
         )
         self.stay_period = Range(date(2027, 6, 1), date(2027, 7, 31), bounds='[]')
         self.group = create_group(
@@ -60,6 +62,9 @@ class AccommodateApiTests(TestCase):
         self.assertIn("stays", data["data"])
 
     def test_api_groups_search(self):
+        unauth_resp = self.client.get("/api/v1/accommodate/groups/?city=Bengaluru")
+        self.assertEqual(unauth_resp.status_code, 401)
+        self.client.force_login(self.applicant)
         response = self.client.get("/api/v1/accommodate/groups/?city=Bengaluru")
         self.assertEqual(response.status_code, 200)
         data = response.json()
@@ -91,6 +96,9 @@ class AccommodateApiTests(TestCase):
         self.assertEqual(data["data"]["group"]["title"], "Pune Summer Flat")
 
     def test_api_group_detail(self):
+        unauth_resp = self.client.get(f"/api/v1/accommodate/groups/{self.group.id}/")
+        self.assertEqual(unauth_resp.status_code, 401)
+        self.client.force_login(self.applicant)
         response = self.client.get(f"/api/v1/accommodate/groups/{self.group.id}/")
         self.assertEqual(response.status_code, 200)
         data = response.json()
@@ -160,6 +168,10 @@ class AccommodateApiTests(TestCase):
             respect_average=4.7,
         )
 
+        unauth_resp = self.client.get(f"/api/v1/accommodate/reputation/{self.owner.enrollment_number}/")
+        self.assertEqual(unauth_resp.status_code, 401)
+
+        self.client.force_login(self.applicant)
         response = self.client.get(f"/api/v1/accommodate/reputation/{self.owner.enrollment_number}/")
         self.assertEqual(response.status_code, 200)
         data = response.json()

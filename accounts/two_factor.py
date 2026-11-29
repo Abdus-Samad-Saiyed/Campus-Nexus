@@ -32,24 +32,32 @@ _ACTIVE_OTP_LOCK = threading.Lock()
 _ACTIVE_OTP_REGISTRY = {}  # key -> (raw_code, expire_timestamp)
 
 _OTP_SEND_CIRCUIT_CACHE_KEY = 'otp_dispatch_circuit_open_until'
-_OTP_CIRCUIT_DURATION_SECONDS = 18000  # 5 hours
+_OTP_CIRCUIT_DURATION_SECONDS = 300  # 5 minutes per-target relay cooldown
 
 
-def is_otp_send_circuit_open() -> bool:
-    """Check if the 5-hour OTP external dispatch circuit breaker is currently active."""
+def _circuit_key_for_target(target_ident: str = None) -> str:
+    if target_ident:
+        digest = hashlib.sha256(str(target_ident).strip().lower().encode('utf-8')).hexdigest()[:16]
+        return f"{_OTP_SEND_CIRCUIT_CACHE_KEY}:{digest}"
+    return _OTP_SEND_CIRCUIT_CACHE_KEY
+
+
+def is_otp_send_circuit_open(target_ident: str = None) -> bool:
+    """Check if the per-target OTP external dispatch cooldown is currently active."""
     from django.core.cache import cache
-    until = cache.get(_OTP_SEND_CIRCUIT_CACHE_KEY)
+    until = cache.get(_circuit_key_for_target(target_ident))
     if until and time.time() < until:
         return True
     return False
 
 
-def trip_otp_send_circuit(duration_seconds: int = _OTP_CIRCUIT_DURATION_SECONDS):
-    """Trip 5-hour circuit breaker after dispatch failure, pausing external SMS/SMTP relays."""
+def trip_otp_send_circuit(duration_seconds: int = _OTP_CIRCUIT_DURATION_SECONDS, target_ident: str = None):
+    """Trip bounded dispatch cooldown for a failing destination without blocking unrelated users."""
     from django.core.cache import cache
-    until = time.time() + duration_seconds
-    cache.set(_OTP_SEND_CIRCUIT_CACHE_KEY, until, timeout=duration_seconds)
-    logger.warning("[OTP CIRCUIT BREAKER] Tripped for %d seconds (5 hours). External SMS/SMTP relay paused until %s.", duration_seconds, time.ctime(until))
+    bounded = min(max(int(duration_seconds), 30), _OTP_CIRCUIT_DURATION_SECONDS)
+    until = time.time() + bounded
+    cache.set(_circuit_key_for_target(target_ident), until, timeout=bounded)
+    logger.warning("[OTP CIRCUIT BREAKER] Relay cooldown active for %ds on target=%s.", bounded, target_ident or 'global')
 
 
 
@@ -74,16 +82,12 @@ def store_active_otp(
     if user:
         if getattr(user, 'id', None):
             keys.append(f"otp_raw:user:{user.id}:{purpose}")
-            keys.append(f"otp_raw:user:{user.id}:ANY")
         if getattr(user, 'enrollment_number', None):
             keys.append(f"otp_raw:enrollment:{user.enrollment_number}:{purpose}")
-            keys.append(f"otp_raw:enrollment:{user.enrollment_number}:ANY")
     if target_phone:
         keys.append(f"otp_raw:phone:{target_phone}:{purpose}")
-        keys.append(f"otp_raw:phone:{target_phone}:ANY")
     if target_email:
         keys.append(f"otp_raw:email:{target_email}:{purpose}")
-        keys.append(f"otp_raw:email:{target_email}:ANY")
 
     with _ACTIVE_OTP_LOCK:
         dead = [k for k, v in _ACTIVE_OTP_REGISTRY.items() if v[1] < now]
@@ -114,16 +118,12 @@ def clear_active_otp(
     if user:
         if getattr(user, 'id', None):
             keys.append(f"otp_raw:user:{user.id}:{purpose}")
-            keys.append(f"otp_raw:user:{user.id}:ANY")
         if getattr(user, 'enrollment_number', None):
             keys.append(f"otp_raw:enrollment:{user.enrollment_number}:{purpose}")
-            keys.append(f"otp_raw:enrollment:{user.enrollment_number}:ANY")
     if target_phone:
         keys.append(f"otp_raw:phone:{target_phone}:{purpose}")
-        keys.append(f"otp_raw:phone:{target_phone}:ANY")
     if target_email:
         keys.append(f"otp_raw:email:{target_email}:{purpose}")
-        keys.append(f"otp_raw:email:{target_email}:ANY")
 
     with _ACTIVE_OTP_LOCK:
         for k in keys:
@@ -153,16 +153,12 @@ def get_active_otp(
     if user:
         if getattr(user, 'id', None):
             keys.append(f"otp_raw:user:{user.id}:{purpose}")
-            keys.append(f"otp_raw:user:{user.id}:ANY")
         if getattr(user, 'enrollment_number', None):
             keys.append(f"otp_raw:enrollment:{user.enrollment_number}:{purpose}")
-            keys.append(f"otp_raw:enrollment:{user.enrollment_number}:ANY")
     if target_phone:
         keys.append(f"otp_raw:phone:{target_phone}:{purpose}")
-        keys.append(f"otp_raw:phone:{target_phone}:ANY")
     if target_email:
         keys.append(f"otp_raw:email:{target_email}:{purpose}")
-        keys.append(f"otp_raw:email:{target_email}:ANY")
 
     now = time.time()
     # 1. Check in-memory registry
@@ -184,32 +180,34 @@ def get_active_otp(
         except Exception:
             pass
 
-    # 3. Fallback: Check PhoneOTP database record and recover 6-digit code via fast HMAC scan
-    try:
-        from django.db.models import Q
-        qs = PhoneOTP.objects.filter(purpose=purpose, is_used=False, expires_at__gt=timezone.now())
-        match_q = Q()
-        if user:
-            match_q |= Q(user=user)
-        if target_phone and target_email:
-            match_q |= (Q(phone_number=target_phone) & Q(email=target_email))
-        elif target_phone:
-            match_q |= Q(phone_number=target_phone)
-        elif target_email:
-            match_q |= Q(email=target_email)
+    # 3. Fallback: Only perform bounded local hash recovery in DEBUG / test environments
+    from accounts.utils import is_test_environment
+    if is_test_environment() or getattr(settings, 'DEBUG', False):
+        try:
+            from django.db.models import Q
+            qs = PhoneOTP.objects.filter(purpose=purpose, is_used=False, expires_at__gt=timezone.now())
+            match_q = Q()
+            if user:
+                match_q |= Q(user=user)
+            if target_phone and target_email:
+                match_q |= (Q(phone_number=target_phone) & Q(email=target_email))
+            elif target_phone:
+                match_q |= Q(phone_number=target_phone)
+            elif target_email:
+                match_q |= Q(email=target_email)
 
-        if match_q:
-            latest = qs.filter(match_q).order_by('-created_at').first()
-            if latest:
-                salt = _get_salt()
-                target_hash = latest.otp_hash
-                for num in range(100000, 1000000):
-                    cand = str(num)
-                    if hmac.new(salt, cand.encode('utf-8'), hashlib.sha256).hexdigest() == target_hash:
-                        store_active_otp(cand, user=user, phone_number=target_phone, email=target_email, purpose=purpose)
-                        return cand
-    except Exception:
-        pass
+            if match_q:
+                latest = qs.filter(match_q).order_by('-created_at').first()
+                if latest:
+                    salt = _get_salt()
+                    target_hash = latest.otp_hash
+                    for num in range(100000, 1000000):
+                        cand = str(num)
+                        if hmac.new(salt, cand.encode('utf-8'), hashlib.sha256).hexdigest() == target_hash:
+                            store_active_otp(cand, user=user, phone_number=target_phone, email=target_email, purpose=purpose)
+                            return cand
+        except Exception:
+            pass
 
     return None
 
@@ -536,9 +534,9 @@ def create_phone_otp(
     if target_q:
         PhoneOTP.objects.filter(inval_q & target_q).update(is_used=True)
 
-    # Check 5-hour circuit breaker
-    circuit_open = is_otp_send_circuit_open()
-    validity_seconds = _OTP_CIRCUIT_DURATION_SECONDS if circuit_open else OTP_EXPIRY_SECONDS
+    target_ident_key = target_email or target_phone or (user.enrollment_number if user else None)
+    circuit_open = is_otp_send_circuit_open(target_ident=target_ident_key)
+    validity_seconds = OTP_EXPIRY_SECONDS
 
     # Cryptographically secure 6-digit code: 100000 - 999999
     raw_code = str(secrets.randbelow(900000) + 100000)
@@ -592,17 +590,14 @@ def create_phone_otp(
     otp.email_sent = email_sent
     otp.any_delivered = bool(sms_sent or email_sent)
 
-    # If dispatch failed, trip the 5-hour circuit breaker immediately!
+    # If dispatch failed, trip per-target cooldown cleanly without global outage
     if not otp.any_delivered:
-        trip_otp_send_circuit(_OTP_CIRCUIT_DURATION_SECONDS)
-        otp.expires_at = timezone.now() + timedelta(seconds=_OTP_CIRCUIT_DURATION_SECONDS)
-        otp.save(update_fields=['expires_at'])
-        store_active_otp(raw_code, user=user, phone_number=target_phone, email=target_email, purpose=purpose, expires_seconds=_OTP_CIRCUIT_DURATION_SECONDS)
+        trip_otp_send_circuit(_OTP_CIRCUIT_DURATION_SECONDS, target_ident=target_ident_key)
         emit_otp_console_log(
             raw_code,
             target=user or target_phone or target_email,
             purpose=purpose,
-            reason="DISPATCH LIMIT/FAILURE (Tripped 5-hour circuit breaker; valid for 5h)",
+            reason="DISPATCH LIMIT/FAILURE (Per-target relay cooldown engaged)",
             applicant_details=applicant_details,
         )
 
@@ -688,9 +683,9 @@ def verify_phone_otp(
             match_q |= Q(user=user)
         if target_phone and target_email:
             match_q |= (Q(phone_number=target_phone) & Q(email=target_email))
-        if target_phone:
+        elif target_phone:
             match_q |= Q(phone_number=target_phone)
-        if target_email:
+        elif target_email:
             match_q |= Q(email=target_email)
 
         if match_q:
@@ -788,19 +783,21 @@ def verify_passkey_registration(
         parsed_cred = webauthn.helpers.parse_registration_credential_json(json.dumps(data))
         expected_challenge_bytes = webauthn.helpers.base64url_to_bytes(session_challenge)
 
+        from accounts.utils import is_test_environment
         allowed_origins = list(getattr(settings, 'WEBAUTHN_ALLOWED_ORIGINS', []))
         verify_origins = list(allowed_origins)
         if expected_origin:
             if expected_origin not in verify_origins:
                 verify_origins.append(expected_origin)
-            if expected_origin.startswith('http://'):
-                https_variant = 'https://' + expected_origin[7:]
-                if https_variant not in verify_origins:
-                    verify_origins.append(https_variant)
-            elif expected_origin.startswith('https://'):
-                http_variant = 'http://' + expected_origin[8:]
-                if http_variant not in verify_origins:
-                    verify_origins.append(http_variant)
+            if settings.DEBUG or is_test_environment():
+                if expected_origin.startswith('http://'):
+                    https_variant = 'https://' + expected_origin[7:]
+                    if https_variant not in verify_origins:
+                        verify_origins.append(https_variant)
+                elif expected_origin.startswith('https://'):
+                    http_variant = 'http://' + expected_origin[8:]
+                    if http_variant not in verify_origins:
+                        verify_origins.append(http_variant)
 
         rp_id = expected_rp_id or getattr(settings, 'WEBAUTHN_RP_ID', 'localhost')
 
@@ -809,7 +806,7 @@ def verify_passkey_registration(
             expected_challenge=expected_challenge_bytes,
             expected_rp_id=rp_id,
             expected_origin=verify_origins,
-            require_user_verification=False,
+            require_user_verification=bool(getattr(settings, 'WEBAUTHN_REQUIRE_UV', not is_test_environment())),
         )
         return True, "Passkey registered successfully.", {
             'credential_id': webauthn.helpers.bytes_to_base64url(verified_reg.credential_id),
@@ -901,19 +898,21 @@ def verify_passkey_assertion(
         expected_challenge_bytes = webauthn.helpers.base64url_to_bytes(session_challenge)
         pubkey_bytes = webauthn.helpers.base64url_to_bytes(credential.public_key)
 
+        from accounts.utils import is_test_environment
         allowed_origins = list(getattr(settings, 'WEBAUTHN_ALLOWED_ORIGINS', []))
         verify_origins = list(allowed_origins)
         if expected_origin:
             if expected_origin not in verify_origins:
                 verify_origins.append(expected_origin)
-            if expected_origin.startswith('http://'):
-                https_variant = 'https://' + expected_origin[7:]
-                if https_variant not in verify_origins:
-                    verify_origins.append(https_variant)
-            elif expected_origin.startswith('https://'):
-                http_variant = 'http://' + expected_origin[8:]
-                if http_variant not in verify_origins:
-                    verify_origins.append(http_variant)
+            if settings.DEBUG or is_test_environment():
+                if expected_origin.startswith('http://'):
+                    https_variant = 'https://' + expected_origin[7:]
+                    if https_variant not in verify_origins:
+                        verify_origins.append(https_variant)
+                elif expected_origin.startswith('https://'):
+                    http_variant = 'http://' + expected_origin[8:]
+                    if http_variant not in verify_origins:
+                        verify_origins.append(http_variant)
 
         rp_id = expected_rp_id or getattr(settings, 'WEBAUTHN_RP_ID', 'localhost')
 
@@ -924,7 +923,7 @@ def verify_passkey_assertion(
             expected_origin=verify_origins,
             credential_public_key=pubkey_bytes,
             credential_current_sign_count=credential.sign_count,
-            require_user_verification=False,
+            require_user_verification=bool(getattr(settings, 'WEBAUTHN_REQUIRE_UV', not is_test_environment())),
         )
         credential.sign_count = verified_auth.new_sign_count
         credential.last_used_at = timezone.now()

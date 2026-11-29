@@ -64,9 +64,9 @@
                         <label class="form-label small text-secondary fw-semibold">Cost Basis</label>
                         <select class="form-select bg-black bg-opacity-40 border-secondary text-white" name="estimated_cost_basis">
                             <option value="PER_PERSON_MONTH" {% if group.estimated_cost_basis == 'PER_PERSON_MONTH' %}selected{% endif %}>Per Person / Month</option>
-                            <option value="PER_PERSON_DAY" {% if group.estimated_cost_basis == 'PER_PERSON_DAY' %}selected{% endif %}>Per Person / Day</option>
-                            <option value="TOTAL_GROUP_MONTH" {% if group.estimated_cost_basis == 'TOTAL_GROUP_MONTH' %}selected{% endif %}>Total Group / Month</option>
-                            <option value="TOTAL_STAY" {% if group.estimated_cost_basis == 'TOTAL_STAY' %}selected{% endif %}>Total Stay Period</option>
+                            <option value="PER_PERSON_TOTAL_STAY" {% if group.estimated_cost_basis == 'PER_PERSON_TOTAL_STAY' %}selected{% endif %}>Per Person / Total Stay</option>
+                            <option value="GROUP_TOTAL_MONTH" {% if group.estimated_cost_basis == 'GROUP_TOTAL_MONTH' %}selected{% endif %}>Group Total / Month</option>
+                            <option value="OTHER" {% if group.estimated_cost_basis == 'OTHER' %}selected{% endif %}>Other</option>
                         </select>
                     </div>
 

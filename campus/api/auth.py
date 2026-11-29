@@ -63,7 +63,7 @@ def get_api_user(request: HttpRequest, allow_cookie: bool = True) -> Optional[An
                     user_id = session_data.get("_auth_user_id")
                     if user_id:
                         user = User.objects.filter(pk=user_id, is_active=True).first()
-                        if user and not getattr(user, "is_deleted", False):
+                        if user and not getattr(user, "is_deleted", False) and not getattr(user, "is_guest_demo", False) and getattr(user, "username", "") != "GUEST_DEMO":
                             token_hash = hash_otp(token)
                             if hasattr(user, 'is_session_valid'):
                                 active_keys = user.get_active_session_keys()
@@ -80,7 +80,7 @@ def get_api_user(request: HttpRequest, allow_cookie: bool = True) -> Optional[An
         return None
 
     # 2. Check standard cookie session authentication only if allowed
-    if allow_cookie and getattr(request, "user", None) and request.user.is_authenticated and request.user.is_active and not getattr(request.user, "is_deleted", False):
+    if allow_cookie and getattr(request, "user", None) and request.user.is_authenticated and request.user.is_active and not getattr(request.user, "is_deleted", False) and not getattr(request.user, "is_guest_demo", False) and getattr(request.user, "username", "") != "GUEST_DEMO":
         actual_key = request.session.session_key
         if actual_key:
             actual_hash = hash_otp(actual_key)

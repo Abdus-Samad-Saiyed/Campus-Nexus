@@ -71,7 +71,7 @@
                     <button type="button"
                             class="btn btn-sm py-0.5 px-2.5 rounded-pill {% if selected_city == c.city %}btn-green{% else %}btn-dark-custom{% endif %}"
                             style="font-size: 0.75rem;"
-                            onclick="document.getElementById('citySelect').value='{{ c.city }}'; htmx.trigger('#accommodateFilterForm', 'change');">
+                            onclick="document.getElementById('citySelect').value='{{ c.city|escapejs }}'; htmx.trigger('#accommodateFilterForm', 'change');">
                         {{ c.city }} <span class="badge bg-black bg-opacity-30 ms-0.5">{{ c.count }}</span>
                     </button>
                 {% endfor %}
@@ -94,7 +94,7 @@
                 <button type="button"
                         class="btn btn-sm btn-dark-custom text-nowrap py-1 px-2.5 rounded-2 d-flex align-items-center gap-1.5"
                         style="font-size: 0.78rem;"
-                        onclick="document.getElementById('searchInput').value='{{ stay.name }}'; htmx.trigger('#accommodateFilterForm', 'change');">
+                        onclick="document.getElementById('searchInput').value='{{ stay.name|escapejs }}'; htmx.trigger('#accommodateFilterForm', 'change');">
                     <i class="bi bi-building text-info"></i>
                     <span class="text-light fw-medium">{{ stay.name }}</span>
                     <span class="text-secondary small">({{ stay.city }})</span>

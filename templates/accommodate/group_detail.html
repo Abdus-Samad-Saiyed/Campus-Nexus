@@ -235,10 +235,10 @@
                             {% endif %}
 
                             <!-- Objections lodged on this candidate -->
-                            {% if pending_app.objections.all %}
+                            {% if pending_app.active_objections %}
                                 <div class="mt-2 pt-2 border-top border-secondary border-opacity-25">
                                     <span class="small fw-semibold text-warning d-block mb-1">Advisory Objections:</span>
-                                    {% for obj in pending_app.objections.all %}
+                                    {% for obj in pending_app.active_objections %}
                                         <div class="small text-secondary mb-1">
                                             <i class="bi bi-exclamation-triangle text-danger me-1"></i>
                                             <strong>{{ obj.objector_membership.user.display_name }}</strong>: {{ obj.reason|default:"Raised concern." }}

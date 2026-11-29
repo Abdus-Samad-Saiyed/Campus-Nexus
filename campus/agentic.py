@@ -110,7 +110,7 @@ Agents provided with student credentials (`enrollment_number` or campus `email`,
    - Response returns `data.token` (`Bearer` token) and sets a session cookie.
 2. **Authenticated Requests**: Pass `Authorization: Bearer <token>` (or reuse the session cookie):
    - `GET {base}/api/v1/me/` — Current student profile & stats
-   - `GET {base}/api/v1/rides/` — Active ride listings (`?route=AIRPORT|CITY|RAILWAY`)
+   - `GET {base}/api/v1/rides/` — Active ride listings (`?route=NIT_TO_AIRPORT|AIRPORT_TO_NIT|NIT_TO_STATION|STATION_TO_NIT|CUSTOM`)
    - `POST {base}/api/v1/rides/create/` — Publish a new ride
    - `POST {base}/api/v1/rides/<id>/join/` — Request to join a ride
    - `GET {base}/api/v1/my-rides/` — User's created/joined rides

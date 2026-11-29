@@ -83,7 +83,7 @@
 
             <!-- Submission Form Card -->
             <div class="glass p-4 p-md-5 glass-glow border-success-subtle">
-                <form id="feedbackForm" method="POST" action="{% url 'feedback_submit' %}" enctype="multipart/form-data" class="d-flex flex-column gap-3">
+                <form id="feedbackForm" method="POST" action="{{ request.get_full_path }}" enctype="multipart/form-data" class="d-flex flex-column gap-3">
                     {% csrf_token %}
 
                     <div class="row g-3">
@@ -105,16 +105,16 @@
                             </select>
                         </div>
 
-                        <div class="col-md-4">
+                        <div class="col-md-4{% if selected_type == 'PROPOSAL' %} d-none{% endif %}" id="moduleCategoryContainer">
                             <label for="moduleCategory" class="form-label text-secondary small fw-semibold text-uppercase">Module Category</label>
-                            <select id="moduleCategory" name="module_category" class="form-select bg-dark border-secondary text-light" required>
+                            <select id="moduleCategory" name="module_category" class="form-select bg-dark border-secondary text-light" {% if selected_type != 'PROPOSAL' %}required{% endif %}>
                                 {% for code, label in module_choices %}
                                     <option value="{{ code }}" {% if code == 'OTHER' %}selected{% endif %}>{{ label }}</option>
                                 {% endfor %}
                             </select>
                         </div>
 
-                        <div class="col-md-4">
+                        <div class="{% if selected_type == 'PROPOSAL' %}col-md-8{% else %}col-md-4{% endif %}" id="titleColContainer">
                             <label for="feedbackTitle" class="form-label text-secondary small fw-semibold text-uppercase">Subject / Title</label>
                             <input type="text"
                                    id="feedbackTitle"
@@ -294,6 +294,20 @@
         const btnText = document.getElementById('submitBtnText');
         if (btnText) btnText.textContent = cfg.btnText;
 
+        const modContainer = document.getElementById('moduleCategoryContainer');
+        const modSelect = document.getElementById('moduleCategory');
+        const titleContainer = document.getElementById('titleColContainer');
+        const isProposal = (type === 'PROPOSAL');
+        if (modContainer) modContainer.classList.toggle('d-none', isProposal);
+        if (modSelect) {
+            modSelect.required = !isProposal;
+            if (isProposal) modSelect.value = 'OTHER';
+        }
+        if (titleContainer) {
+            titleContainer.classList.toggle('col-md-8', isProposal);
+            titleContainer.classList.toggle('col-md-4', !isProposal);
+        }
+
         pills.forEach(function(pill) {
             const pType = pill.getAttribute('data-type');
             pill.classList.remove('btn-danger', 'btn-green', 'btn-outline-info', 'btn-outline-warning', 'btn-dark-custom');
@@ -312,6 +326,7 @@
     });
 
     if (selectEl) {
+        syncSubmitUI(selectEl.value);
         selectEl.addEventListener('change', function() {
             syncSubmitUI(this.value);
         });

@@ -318,16 +318,35 @@ class Phase8ProductionReadinessTests(TestCase):
 
     def setUp(self):
         self.client = Client()
+        self.staff_user = User.objects.create_user(
+            username="2024BCSE099",
+            enrollment_number="2024BCSE099",
+            first_name="Health",
+            last_name="Staff",
+            gender="M",
+            phone_number="9999999999",
+            password="StaffSecretPassword123!",
+            is_staff=True,
+            is_active=True,
+            verified=True,
+        )
 
     def test_system_health_check_endpoint(self):
-        """Health check returns 200 with database status and timestamp."""
+        """Anonymous health check stays minimal; staff gets full telemetry and versions."""
         res = self.client.get(reverse("health_check"))
         self.assertEqual(res.status_code, 200)
-        data = res.json()
+        anon_data = res.json()
+        self.assertEqual(anon_data, {"status": "healthy"})
+
+        self.client.force_login(self.staff_user)
+        staff_res = self.client.get(reverse("health_check"))
+        self.assertEqual(staff_res.status_code, 200)
+        data = staff_res.json()
         self.assertEqual(data["status"], "healthy")
         self.assertEqual(data["database"], "connected")
         self.assertIn("timestamp", data)
         self.assertIn("version", data)
+        self.assertIn("traffic_telemetry", data)
 
     def test_health_check_html_rendering(self):
         """GET /health/?format=html renders the dashboard HTML view."""
@@ -338,15 +357,16 @@ class Phase8ProductionReadinessTests(TestCase):
         self.assertContains(response, 'ALL SYSTEMS OPERATIONAL')
 
     def test_health_check_database_failure_returns_503(self):
-        """Simulated database connection failure triggers 503 Service Unavailable."""
+        """Simulated database connection failure triggers 503 Service Unavailable without leaking errors."""
         from unittest.mock import patch
+        anon_client = Client()
         with patch('django.db.connection.cursor', side_effect=Exception("Database connection timeout")):
-            response = self.client.get(reverse('health_check'), HTTP_ACCEPT='application/json')
+            response = anon_client.get(reverse('health_check'), HTTP_ACCEPT='application/json')
             self.assertEqual(response.status_code, 503)
             data = response.json()
             self.assertEqual(data.get('status'), 'unhealthy')
-            self.assertEqual(data.get('database'), 'disconnected')
-            self.assertIn('error', data)
+            self.assertNotIn('error', data)
+            self.assertNotIn('database', data)
 
     def test_production_settings_validation(self):
         """Verify production configuration settings and proxy headers."""

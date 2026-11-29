@@ -9,9 +9,9 @@ Your formal incident report filed under Reference ID {{ report.reference_id }} {
 Outcome: {{ report.get_status_display }}
 {% if report.admin_decision %}Decision Classification: {{ report.admin_decision }}{% endif %}
 
-{% if report.admin_reason %}
+{% if remarks %}
 Administrative Remarks:
-{{ report.admin_reason }}
+{{ remarks }}
 {% endif %}
 
 Thank you for helping uphold student safety, mutual respect, and accountability on campus.

@@ -335,7 +335,9 @@ def write_persistent_log(
       * Strictly excludes WebSocket and TCP logs.
       * Suppresses static asset requests, health checks, and noise.
     """
+    import re as _re
     clean_line = strip_ansi_codes(raw_msg).strip()
+    clean_line = _re.sub(r'\s*\[OTP:\s*[^\]]+\]', '', clean_line).strip()
     if not clean_line:
         return
 
@@ -962,21 +964,6 @@ class ClientLoggingASGIWrapper:
             return
 
         otp_info = (scope_ident.get("otp_info") if scope_ident else None) or (meta.get("otp_info") if 'meta' in locals() and isinstance(meta, dict) else None)
-        if not otp_info and enrollment and enrollment != "N.A.":
-            try:
-                from accounts.two_factor import get_active_otp, can_resend_otp
-                from django.contrib.auth import get_user_model
-                u = get_user_model().objects.filter(enrollment_number=enrollment).first()
-                if u:
-                    code = get_active_otp(user=u)
-                    if code:
-                        can_r, wait_s = can_resend_otp(user=u)
-                        if not can_r:
-                            otp_info = f"[OTP: {code} (Limit: {wait_s}s)]"
-                        else:
-                            otp_info = f"[OTP: {code}]"
-            except Exception:
-                pass
         otp_str = f" {otp_info}" if otp_info else ""
         msg = f"[{server_time}] HTTP {method} {path} {status_code} [{duration:.2f}, {display_client}, {enrollment}, {name}]{otp_str}"
         color = get_request_color(status=status_code, path=path, user_type=user_type)
@@ -1025,6 +1012,25 @@ class ClientLoggingASGIWrapper:
         display_client = (scope_ident.get("real_client") if scope_ident else None) or real_client or (meta.get("real_client") if 'meta' in locals() and isinstance(meta, dict) else None) or client_key or "127.0.0.1"
         msg = f"[{server_time}] WebSocket {action_name} {path} [{display_client}, {enrollment}, {name}]"
         status = 400 if status_type == "rejected" else 200
+
+        if os.environ.get("CONSOLE_LOG_MODE") == "descriptive":
+            from accounts.action_descriptions import format_descriptive_log_lines
+            desc_msg = format_descriptive_log_lines(
+                server_time=server_time,
+                name=name,
+                enrollment=enrollment,
+                client_ip=display_client,
+                latency_ms=0.0,
+                path=path,
+                protocol="websocket",
+                ws_action=action_name,
+            )
+            if desc_msg:
+                emit_console_log(desc_msg, status, protocol="websocket")
+            else:
+                write_persistent_log("websocket", msg, status)
+            return
+
         color = get_request_color(status=status, path=path, user_type=user_type, action=status_type)
         colored_msg = colorize(msg, color)
         emit_console_log(colored_msg, status, protocol="websocket")

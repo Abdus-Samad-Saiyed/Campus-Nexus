@@ -93,8 +93,8 @@ def should_suppress_request(path: str, protocol: str = "http", ws_action: str = 
         if clean_path.endswith(ext):
             return True
 
-    # Suppress WebSocket presence lease and typing indicators
-    if protocol == "websocket" and clean_path.startswith("/ws/presence/"):
+    # Suppress WebSocket presence lease, notification stream, and typing indicators
+    if protocol == "websocket" and clean_path.startswith(("/ws/presence/", "/ws/notifications/")):
         return True
 
     return False

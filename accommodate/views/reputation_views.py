@@ -4,24 +4,32 @@ from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
+from accounts.views import verified_student_required
 
+from django.db.models import Q
+from django.utils import timezone
 from accommodate.models import (
     AccommodationComplaint,
     AccommodationReview,
     AccommodationReviewInvitation,
     ComplaintStatus,
     InvitationStatus,
+    ModerationStatus,
 )
 from accommodate.services.reputation_service import submit_complaint, submit_review
 
 
 @login_required
+@verified_student_required
 def my_reviews_view(request: HttpRequest) -> HttpResponse:
     """View pending review invitations and past feedback given/received."""
+    now = timezone.now()
     pending_invitations = list(
         AccommodationReviewInvitation.objects.filter(
             reviewer_user=request.user,
             status=InvitationStatus.OPEN,
+        ).filter(
+            Q(deadline_at__isnull=True) | Q(deadline_at__gt=now)
         ).select_related(
             'subject_membership__group',
             'subject_membership__user',
@@ -39,7 +47,8 @@ def my_reviews_view(request: HttpRequest) -> HttpResponse:
 
     reviews_received = list(
         AccommodationReview.objects.filter(
-            invitation__subject_membership__user=request.user
+            invitation__subject_membership__user=request.user,
+            moderation_status=ModerationStatus.VISIBLE_TO_AGGREGATION,
         ).select_related(
             'invitation__reviewer_user',
             'invitation__subject_membership__group'
@@ -55,6 +64,7 @@ def my_reviews_view(request: HttpRequest) -> HttpResponse:
 
 
 @login_required
+@verified_student_required
 def submit_review_view(request: HttpRequest, invitation_id) -> HttpResponse:
     """Submit a peer exit review for an accommodation group peer."""
     invitation = get_object_or_404(
@@ -65,6 +75,12 @@ def submit_review_view(request: HttpRequest, invitation_id) -> HttpResponse:
 
     if invitation.status != InvitationStatus.OPEN:
         messages.info(request, "This review invitation is no longer open.")
+        return redirect('accommodate:my_reviews')
+
+    if invitation.deadline_at and timezone.now() > invitation.deadline_at:
+        invitation.status = InvitationStatus.EXPIRED
+        invitation.save(update_fields=['status'])
+        messages.warning(request, "This review invitation deadline has expired.")
         return redirect('accommodate:my_reviews')
 
     departed_user = invitation.subject_membership.user
@@ -109,6 +125,7 @@ def submit_review_view(request: HttpRequest, invitation_id) -> HttpResponse:
 
 
 @login_required
+@verified_student_required
 @require_POST
 def skip_review_view(request: HttpRequest, invitation_id) -> HttpResponse:
     """Skip an optional review invitation."""
@@ -119,14 +136,20 @@ def skip_review_view(request: HttpRequest, invitation_id) -> HttpResponse:
     )
 
     if invitation.status == InvitationStatus.OPEN:
-        invitation.status = InvitationStatus.SKIPPED
-        invitation.save(update_fields=['status'])
-        messages.info(request, "Review invitation skipped.")
+        if invitation.deadline_at and timezone.now() > invitation.deadline_at:
+            invitation.status = InvitationStatus.EXPIRED
+            invitation.save(update_fields=['status'])
+            messages.warning(request, "This review invitation deadline has already expired.")
+        else:
+            invitation.status = InvitationStatus.SKIPPED
+            invitation.save(update_fields=['status'])
+            messages.info(request, "Review invitation skipped.")
 
     return redirect('accommodate:my_reviews')
 
 
 @login_required
+@verified_student_required
 def submit_complaint_view(request: HttpRequest) -> HttpResponse:
     """Submit a confidential grievance escalated directly to platform moderators."""
     if request.method == 'POST':

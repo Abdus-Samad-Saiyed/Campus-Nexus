@@ -26,7 +26,7 @@
                             <button type="button"
                                     class="btn btn-sm btn-dark-custom text-nowrap py-1 px-2.5 rounded-2 d-flex align-items-center gap-1.5"
                                     style="font-size: 0.76rem;"
-                                    onclick="quickFillStay('{{ stay.id }}', '{{ stay.name|escapejs }}', '{{ stay.city|escapejs }}', '{{ stay.location_area|escapejs }}', '{{ stay.formatted_address|escapejs }}', '{{ stay.latitude|default:'' }}', '{{ stay.longitude|default:'' }}', '{{ stay.google_place_id|default:'' }}')">
+                                    onclick="quickFillStay('{{ stay.id }}', '{{ stay.name|escapejs }}', '{{ stay.city|escapejs }}', '{{ stay.location_within_city|escapejs }}', '{{ stay.formatted_address|escapejs }}', '{{ stay.latitude|default:'' }}', '{{ stay.longitude|default:'' }}', '{{ stay.google_place_id|default:'' }}')">
                                 <i class="bi bi-building text-info"></i>
                                 <span class="text-light fw-medium">{{ stay.name }}</span>
                                 <span class="text-secondary">({{ stay.city }})</span>
@@ -206,9 +206,9 @@
                             <label class="form-label small text-secondary fw-semibold">Cost Basis</label>
                             <select class="form-select bg-black bg-opacity-40 border-secondary text-white" name="estimated_cost_basis">
                                 <option value="PER_PERSON_MONTH" selected>Per Person / Month</option>
-                                <option value="PER_PERSON_DAY">Per Person / Day</option>
-                                <option value="TOTAL_GROUP_MONTH">Total Group / Month</option>
-                                <option value="TOTAL_STAY">Total Stay Period</option>
+                                <option value="PER_PERSON_TOTAL_STAY">Per Person / Total Stay</option>
+                                <option value="GROUP_TOTAL_MONTH">Group Total / Month</option>
+                                <option value="OTHER">Other</option>
                             </select>
                         </div>
 
@@ -320,11 +320,19 @@ function quickFillStay(id, name, city, location, address, lat, lng, placeId) {
 
     const statusLabel = document.getElementById('mapsStatusLabel');
     if (statusLabel) {
-        statusLabel.innerHTML = `<i class="bi bi-check-circle-fill text-success"></i> Selected: <strong>${name}</strong> (${city})`;
+        statusLabel.textContent = '';
+        const icon = document.createElement('i');
+        icon.className = 'bi bi-check-circle-fill text-success me-1';
+        statusLabel.appendChild(icon);
+        statusLabel.appendChild(document.createTextNode('Selected: '));
+        const strong = document.createElement('strong');
+        strong.textContent = name;
+        statusLabel.appendChild(strong);
+        statusLabel.appendChild(document.createTextNode(` (${city})`));
     }
     const subtext = document.getElementById('mapsStatusSubtext');
     if (subtext) {
-        subtext.innerText = address;
+        subtext.textContent = address;
     }
 }
 
@@ -348,11 +356,18 @@ function confirmMapsLocation() {
 
     const statusLabel = document.getElementById('mapsStatusLabel');
     if (statusLabel) {
-        statusLabel.innerHTML = `<i class="bi bi-check-circle-fill text-success"></i> Linked: <strong>${selectedPlaceData.name || selectedPlaceData.location}</strong>`;
+        statusLabel.textContent = '';
+        const icon = document.createElement('i');
+        icon.className = 'bi bi-check-circle-fill text-success me-1';
+        statusLabel.appendChild(icon);
+        statusLabel.appendChild(document.createTextNode('Linked: '));
+        const strong = document.createElement('strong');
+        strong.textContent = selectedPlaceData.name || selectedPlaceData.location || '';
+        statusLabel.appendChild(strong);
     }
     const subtext = document.getElementById('mapsStatusSubtext');
     if (subtext) {
-        subtext.innerText = selectedPlaceData.formatted_address;
+        subtext.textContent = selectedPlaceData.formatted_address || '';
     }
 
     const modal = bootstrap.Modal.getInstance(document.getElementById('googleMapsModal'));

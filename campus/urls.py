@@ -128,10 +128,24 @@ def serve_protected_media(request, path):
         raise Http404("Invalid media path.")
 
     normalized_rel = safe_path.replace('\\', '/')
-    if normalized_rel.startswith('feedback_attachments/') and os.path.isfile(full_path):
+    if normalized_rel.startswith('feedback_attachments/'):
+        if not os.path.isfile(full_path):
+            raise Http404("Media file not found.")
         from accounts.models import PlatformFeedback
+        from django.db.models import Q
         if PlatformFeedback.objects.filter(attachment=normalized_rel, is_private=False).exists():
             return FileResponse(open(full_path, 'rb'))
+        if is_guest_demo(request.user):
+            return HttpResponseForbidden("Access to confidential attachments is prohibited in Guest Demo Mode.")
+        if not request.user.is_authenticated:
+            return HttpResponseForbidden("Authentication required to view confidential attachments.")
+        if request.user.is_staff or request.user.is_superuser:
+            return FileResponse(open(full_path, 'rb'))
+        if PlatformFeedback.objects.filter(attachment=normalized_rel).filter(
+            Q(user=request.user) | Q(reported_by=request.user)
+        ).exists():
+            return FileResponse(open(full_path, 'rb'))
+        return HttpResponseForbidden("Access to this confidential attachment is restricted.")
 
     # Keep the synthetic demo account quarantined even from nonexistent paths,
     # while allowing a real account's own photo through a stale demo session.

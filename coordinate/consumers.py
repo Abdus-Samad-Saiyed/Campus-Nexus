@@ -23,6 +23,8 @@ class RideChatConsumer(AsyncWebsocketConsumer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.last_message_times = []
+        self.last_read_times = []
+        self._has_joined_presence = False
 
     async def connect(self):
         raw_id = self.scope['url_route']['kwargs']['ride_id']
@@ -59,6 +61,7 @@ class RideChatConsumer(AsyncWebsocketConsumer):
 
         # Track presence: mark user online in this ride
         await self._add_presence()
+        self._has_joined_presence = True
         await self.channel_layer.group_send(
             self.group_name,
             {
@@ -75,7 +78,7 @@ class RideChatConsumer(AsyncWebsocketConsumer):
         }))
 
     async def disconnect(self, close_code):
-        if hasattr(self, 'ride_id') and hasattr(self, 'user') and getattr(self.user, 'is_authenticated', False):
+        if getattr(self, '_has_joined_presence', False) and hasattr(self, 'ride_id') and hasattr(self, 'user') and getattr(self.user, 'is_authenticated', False):
             await self._remove_presence()
             if hasattr(self, 'group_name') and self.channel_layer:
                 await self.channel_layer.group_send(
@@ -116,13 +119,26 @@ class RideChatConsumer(AsyncWebsocketConsumer):
         # Handle read receipts (always-on in rides)
         if data.get('type') == 'mark_read':
             msg_id = data.get('message_id')
-            if msg_id:
-                read_count = await self._mark_ride_message_read(msg_id)
+            try:
+                msg_id_int = int(msg_id)
+            except (TypeError, ValueError):
+                return
+            if msg_id_int <= 0:
+                return
+            now_ts = time.time()
+            self.last_read_times = [t for t in self.last_read_times if now_ts - t < 3.0]
+            if len(self.last_read_times) >= 20:
+                return
+            self.last_read_times.append(now_ts)
+            if not await self._is_participant() or not await self._can_send():
+                return
+            read_count = await self._mark_ride_message_read(msg_id_int)
+            if read_count > 0:
                 await self.channel_layer.group_send(
                     self.group_name,
                     {
                         'type': 'chat.read_receipt',
-                        'message_id': msg_id,
+                        'message_id': msg_id_int,
                         'reader': self.user.enrollment_number,
                         'read_count': read_count,
                     }
@@ -295,7 +311,12 @@ class RideChatConsumer(AsyncWebsocketConsumer):
     def _mark_ride_message_read(self, message_id: int) -> int:
         from coordinate.models import RideMessage
         try:
-            msg = RideMessage.objects.filter(ride_id=self.ride_id, id=message_id).first()
+            msg = (
+                RideMessage.objects
+                .filter(ride_id=self.ride_id, id=message_id)
+                .exclude(author=self.user)
+                .first()
+            )
             if msg:
                 msg.read_by.add(self.user)
                 return msg.read_by.count()
@@ -305,7 +326,10 @@ class RideChatConsumer(AsyncWebsocketConsumer):
 
     @database_sync_to_async
     def _is_participant(self) -> bool:
+        from coordinate.policies import is_verified_student
         from coordinate.models import RideParticipant
+        if not (getattr(self.user, 'is_staff', False) or getattr(self.user, 'is_superuser', False) or is_verified_student(self.user)):
+            return False
         return RideParticipant.objects.filter(
             ride_id=self.ride_id,
             user=self.user,

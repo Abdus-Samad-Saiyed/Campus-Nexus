@@ -112,9 +112,9 @@ LEARN_MORE_TOPICS: Dict[str, Dict[str, Any]] = {
         "why_matters": "If you leave your laptop open in the library or common room, another person could change your phone number or password and take over your account. Step-up verification stops unauthorized changes.",
         "how_it_works_technical": (
             "Campus Nexus implements Step-Up Re-Authentication with a sliding 15-minute security grace window. "
-            "Modifications to sensitive attributes (email, phone number, password, or 2FA states) require session elevation. "
+            "Modifications to sensitive attributes (phone number, password, passkey management, or security settings) require session elevation. "
             "Students with a registered biometric passkey can satisfy this challenge in one tap via WebAuthn assertion. "
-            "Upon successful assertion, a cryptographically signed grace timestamp is stored in your session "
+            "Upon successful assertion, a signed session grace timestamp is recorded in your session "
             "(security_otp_verified_until), allowing you to make updates for 15 minutes without repeated prompts."
         ),
         "steps_to_resolve": [
@@ -153,7 +153,7 @@ LEARN_MORE_TOPICS: Dict[str, Dict[str, Any]] = {
         "faq": [
             {
                 "q": "How long do sessions last?",
-                "a": "Standard web sessions expire after 30 minutes of inactivity. Downloaded PWA apps on personal laptops and phones remain active for 14 days."
+                "a": "Standard web browser sessions stay active for up to 14 days of inactivity (unless overridden via SESSION_IDLE_TIMEOUT). Downloaded PWA apps on personal laptops and phones remain active for 14 days."
             }
         ]
     }

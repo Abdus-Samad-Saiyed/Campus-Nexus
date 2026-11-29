@@ -71,6 +71,7 @@ else:
             'init_command': 'PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;',
             'transaction_mode': 'IMMEDIATE',
         })
+    DATABASES['permanent'] = {**DATABASES['default']}
 
     # Early launch mode flag
     if os.environ.get('CAMPUS_EARLY_LAUNCH_MODE', '').lower() in ('true', '1', 'yes') or env.bool('EARLY_LAUNCH_MODE', default=False):
@@ -197,6 +198,17 @@ STORAGES = {
         "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
     },
 }
+WHITENOISE_USE_FINDERS = False
+WHITENOISE_AUTOREFRESH = False
+
+
+def _prod_immutable_file_test(path, url):
+    """Mark only hashed manifest static files as immutable."""
+    import re
+    return bool(re.search(r'\.[0-9a-f]{8,16}\.[^./]+$', url))
+
+
+WHITENOISE_IMMUTABLE_FILE_TEST = _prod_immutable_file_test
 
 # --- 9. WebAuthn Passkey Production Configuration ----------------------------
 WEBAUTHN_RP_ID = env('WEBAUTHN_RP_ID', default=valid_hosts[0] if valid_hosts else ('build.local' if IS_BUILD_PHASE else ''))

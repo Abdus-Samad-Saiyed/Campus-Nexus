@@ -144,7 +144,7 @@ class MultiWorkerCluster:
             "GUEST_DEMO_DATABASE_URL",
             "postgres://campus_admin:CampusPass123!@127.0.0.1:5432/campus_guest_demo",
         )
-        os.environ.setdefault("CONN_MAX_AGE", "0")
+        env.setdefault("CONN_MAX_AGE", "0")
         if self.early_launch:
             env["CAMPUS_EARLY_LAUNCH_MODE"] = "True"
             env["EARLY_LAUNCH_MODE"] = "True"
@@ -176,7 +176,7 @@ class MultiWorkerCluster:
             cmd,
             env=self._get_worker_env(),
             stdout=sys.stdout,
-            stderr=subprocess.DEVNULL,
+            stderr=sys.stderr,
             creationflags=creationflags,
         )
         self.workers[port] = proc
@@ -363,7 +363,6 @@ class MultiWorkerCluster:
         )
 
         # Pre-migrate if in Early Launch Mode
-        os.environ.setdefault("CONN_MAX_AGE", "0")
         if self.early_launch:
             print("[MultiWorkerCluster] Running migrations for temporary database before worker startup...")
             try:

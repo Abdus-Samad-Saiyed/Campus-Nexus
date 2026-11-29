@@ -32,7 +32,7 @@ def accommodate_landing_view(request: HttpRequest) -> HttpResponse:
     popular_stays = []
     user_stays_count = 0
     try:
-        active_groups_count = AccommodationGroup.objects.filter(status=GroupStatus.ACTIVE).count()
+        active_groups_count = AccommodationGroup.objects.filter(group_status=GroupStatus.ACTIVE).count()
         cities = get_active_cities()
         popular_stays = get_popular_stays(limit=4)
         if request.user.is_authenticated:
@@ -67,7 +67,10 @@ def group_list_view(request: HttpRequest) -> HttpResponse:
         except (InvalidOperation, ValueError):
             max_cost = None
 
-    page_number = int(request.GET.get('page', 1) or 1)
+    try:
+        page_number = max(1, int(request.GET.get('page', 1) or 1))
+    except (ValueError, TypeError):
+        page_number = 1
     limit = 12
     offset = (page_number - 1) * limit
 
@@ -124,24 +127,31 @@ def group_search_partial(request: HttpRequest) -> HttpResponse:
 @login_required
 def group_detail_view(request: HttpRequest, group_id) -> HttpResponse:
     """Detailed profile of an accommodation group."""
-    detail = get_group_detail(group_id, viewer=request.user)
+    from accounts.demo import is_guest_demo
+    guest_mode = is_guest_demo(request)
+
+    detail = get_group_detail(group_id, viewer=None if guest_mode else request.user)
     if not detail:
         raise Http404("Accommodation group not found.")
 
     group = detail['group']
 
-    # If viewer is group owner, also supply incoming inbox overview
+    # If viewer is group owner, supply full inbox; if active flatmate in MANUAL mode, supply peer objection queue
     inbox = None
-    if detail['viewer_is_owner']:
-        inbox = get_group_inbox(group.id, request.user)
+    if not guest_mode:
+        if detail['viewer_is_owner']:
+            inbox = get_group_inbox(group.id, request.user)
+        elif detail['viewer_active_membership'] and group.admission_mode == AdmissionMode.MANUAL:
+            from accommodate.selectors.application_selectors import get_peer_objection_applications
+            inbox = get_peer_objection_applications(group.id)
 
-    # Active member count and capacity
-    active_members = detail['active_memberships']
+    # Redact individual student occupant identities in Guest Demo Mode
+    active_members = [] if guest_mode else detail['active_memberships']
     active_count = detail['active_members_count']
-    capacity_left = (group.member_limit - active_count) if group.member_limit else None
+    capacity_left = max(0, group.member_limit - active_count) if group.member_limit is not None else None
 
     # Check if viewer has pending/waitlisted application
-    viewer_app = detail['viewer_pending_application']
+    viewer_app = None if guest_mode else detail['viewer_pending_application']
 
     context = {
         'group': group,

@@ -1448,9 +1448,34 @@ body.light-theme .alert-info {
 body.light-theme .alert .btn-close-white,
 [data-bs-theme="light"] .modal-content.bg-dark .btn-close-white,
 [data-theme="light"] .modal-content.bg-dark .btn-close-white,
+[data-bs-theme="light"] .modal-content.glass .btn-close-white,
+[data-theme="light"] .modal-content.glass .btn-close-white,
 [data-bs-theme="light"] #postLoginPwaPrompt .btn-close-white,
 [data-bs-theme="light"] #feedbackFormCollapse .btn-close-white {
     filter: none !important;
     opacity: 0.75;
+}
+
+.landing-carpool-overlay {
+    background: radial-gradient(circle at center, rgba(5, 11, 8, 0.78) 0%, rgba(5, 11, 8, 0.94) 100%);
+}
+
+[data-bs-theme="light"] .landing-carpool-overlay,
+[data-theme="light"] .landing-carpool-overlay,
+body.light-theme .landing-carpool-overlay {
+    background: radial-gradient(circle at center, rgba(248, 250, 252, 0.86) 0%, rgba(241, 245, 249, 0.96) 100%) !important;
+}
+
+[data-bs-theme="light"] td.text-white,
+[data-theme="light"] td.text-white,
+[data-bs-theme="light"] .breadcrumb-item.text-white,
+[data-theme="light"] .breadcrumb-item.text-white {
+    color: #0f172a !important;
+}
+
+[data-bs-theme="light"] .badge.bg-purple.text-white,
+[data-theme="light"] .badge.bg-purple.text-white {
+    background-color: #6d28d9 !important;
+    color: #ffffff !important;
 }
 

@@ -12,8 +12,10 @@
                 </div>
                 <h2 class="fw-bold mb-2">Verification request submitted</h2>
                 <p class="text-secondary mb-4">
-                    {% if user.is_authenticated %}
+                    {% if user.is_authenticated and application %}
                         Your student verification request for <strong>{{ application.enrollment_number }}</strong> has been queued (Request #<code>{{ application.application_number }}</code>). You can continue using the features currently available to your account while it is reviewed. If approved, verification will be added to this same account.
+                    {% elif user.is_authenticated %}
+                        Your student verification request for <strong>{{ user.enrollment_number }}</strong> has been queued for administrator review. You can continue using the features currently available to your account.
                     {% else %}
                         Your verification request has been queued for review.
                     {% endif %}

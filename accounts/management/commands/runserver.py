@@ -194,21 +194,6 @@ class Command(DaphneRunserverCommand):
                 return
 
             otp_info = meta.get("otp_info") or details.get("otp_info")
-            if not otp_info and enrollment and enrollment != "N.A.":
-                try:
-                    from accounts.two_factor import get_active_otp, can_resend_otp
-                    from django.contrib.auth import get_user_model
-                    u = get_user_model().objects.filter(enrollment_number=enrollment).first()
-                    if u:
-                        code = get_active_otp(user=u)
-                        if code:
-                            can_r, wait_s = can_resend_otp(user=u)
-                            if not can_r:
-                                otp_info = f"[OTP: {code} (Limit: {wait_s}s)]"
-                            else:
-                                otp_info = f"[OTP: {code}]"
-                except Exception:
-                    pass
             otp_str = f" {otp_info}" if otp_info else ""
             msg = f"[{details['server_time']}] HTTP {method} {path} {status} [{time_taken:.2f}, {client}, {enrollment}, {name}]{otp_str}"
             color = get_request_color(status=status, path=path, user_type=user_type)

@@ -5,6 +5,7 @@ from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 from psycopg.types.range import Range
+from accounts.views import verified_student_required
 
 from accommodate.exceptions import (
     ApplicationStateError,
@@ -33,6 +34,7 @@ from accommodate.services.objection_service import record_objection, withdraw_ob
 
 
 @login_required
+@verified_student_required
 @require_POST
 def apply_view(request: HttpRequest, group_id) -> HttpResponse:
     """Submit a join application for an accommodation group."""
@@ -103,6 +105,7 @@ def apply_view(request: HttpRequest, group_id) -> HttpResponse:
 
 
 @login_required
+@verified_student_required
 @require_POST
 def withdraw_application_view(request: HttpRequest, application_id) -> HttpResponse:
     """Applicant withdraws their pending application."""
@@ -116,6 +119,7 @@ def withdraw_application_view(request: HttpRequest, application_id) -> HttpRespo
 
 
 @login_required
+@verified_student_required
 @require_POST
 def approve_application_view(request: HttpRequest, application_id) -> HttpResponse:
     """Group owner approves a candidate in a MANUAL admission group."""
@@ -143,6 +147,7 @@ def approve_application_view(request: HttpRequest, application_id) -> HttpRespon
 
 
 @login_required
+@verified_student_required
 @require_POST
 def reject_application_view(request: HttpRequest, application_id) -> HttpResponse:
     """Group owner rejects an application."""
@@ -168,6 +173,7 @@ def reject_application_view(request: HttpRequest, application_id) -> HttpRespons
 
 
 @login_required
+@verified_student_required
 @require_POST
 def object_application_view(request: HttpRequest, application_id) -> HttpResponse:
     """Active group peer raises advisory objection on a pending application."""
@@ -196,6 +202,7 @@ def object_application_view(request: HttpRequest, application_id) -> HttpRespons
 
 
 @login_required
+@verified_student_required
 @require_POST
 def withdraw_objection_view(request: HttpRequest, objection_id) -> HttpResponse:
     """Peer withdraws previously filed objection."""
@@ -209,6 +216,7 @@ def withdraw_objection_view(request: HttpRequest, objection_id) -> HttpResponse:
 
 
 @login_required
+@verified_student_required
 def my_applications_view(request: HttpRequest) -> HttpResponse:
     """View all outgoing join applications submitted by the logged-in student."""
     data = get_user_memberships(request.user)

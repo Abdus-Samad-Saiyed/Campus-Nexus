@@ -204,9 +204,10 @@ def operational_dashboard(request: HttpRequest) -> HttpResponse:
             user_growth_series.append(User.objects.filter(date_joined__gte=dt_start, date_joined__lte=dt_end).count())
             ride_creation_series.append(RideRequest.objects.filter(created_at__gte=dt_start, created_at__lte=dt_end).count())
     else:  # '1y' or 'all'
+        base_month_index = today.year * 12 + (today.month - 1)
         for m in range(11, -1, -1):
-            target_date = today - timedelta(days=m * 30)
-            m_start = target_date.replace(day=1)
+            y_idx, m_zero = divmod(base_month_index - m, 12)
+            m_start = datetime.date(y_idx, m_zero + 1, 1)
             days_labels.append(m_start.strftime("%b %y"))
             if m_start.month == 12:
                 next_month = m_start.replace(year=m_start.year + 1, month=1, day=1)
@@ -522,15 +523,38 @@ def operational_audit_detail_view(request: HttpRequest, event_id: int) -> HttpRe
 @user_passes_test(_is_staff_or_superuser)
 def admin_complete_feedback(request: HttpRequest, feedback_id: int) -> HttpResponse:
     """Mark a student feedback or bug report as complete from the operations queue."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
     feedback = get_object_or_404(PlatformFeedback, pk=feedback_id)
     if feedback.status == 'RESOLVED':
-        messages.info(request, 'This report is already marked complete.')
+        msg = 'This report is already marked complete.'
+        if not (request.headers.get('X-Requested-With') == 'XMLHttpRequest' or 'application/json' in (request.headers.get('Accept') or '')):
+            messages.info(request, msg)
     else:
+        old_status = feedback.status
         feedback.status = 'RESOLVED'
         feedback.save(update_fields=['status'])
-        messages.success(request, 'Report marked complete.')
+        log_audit_event(
+            event_type="FEEDBACK_STATUS_UPDATED",
+            actor_enrollment=request.user.enrollment_number,
+            description=f"Admin {request.user.enrollment_number} moved feedback #{feedback.id} from {old_status} to RESOLVED",
+            target_id=str(feedback.id),
+        )
+        msg = 'Report marked complete.'
+        if not (request.headers.get('X-Requested-With') == 'XMLHttpRequest' or 'application/json' in (request.headers.get('Accept') or '')):
+            messages.success(request, msg)
+
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest' or 'application/json' in (request.headers.get('Accept') or ''):
+        return JsonResponse({
+            'success': True,
+            'feedback_id': feedback.id,
+            'status': feedback.status,
+            'status_display': feedback.get_status_display(),
+            'message': msg,
+        })
+
     next_url = request.POST.get('next') or request.GET.get('next')
-    if next_url:
+    if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
         return redirect(next_url)
     return redirect('operational_dashboard')
 
@@ -578,7 +602,6 @@ def check_step_up_or_recent_auth(request: HttpRequest, max_age_seconds: int = 90
     if (
         is_test_environment()
         or getattr(settings, 'DEBUG', False)
-        or getattr(settings, 'EARLY_LAUNCH_MODE', False)
         or getattr(request.user, 'is_debug_account', False)
     ):
         return True
@@ -841,7 +864,7 @@ def manage_superusers(request: HttpRequest) -> HttpResponse:
                 return redirect("manage_superusers")
 
             # Deterministic lock on active superusers to prevent race conditions during revocation
-            active_superusers = User.objects.select_for_update().filter(is_superuser=True, is_active=True)
+            active_superusers = list(User.objects.select_for_update().filter(is_superuser=True, is_active=True))
 
             if action == "promote":
                 if target_user.is_superuser:
@@ -867,7 +890,7 @@ def manage_superusers(request: HttpRequest) -> HttpResponse:
                     return redirect("manage_superusers")
 
                 # Lockout protection: ensure at least one active superuser remains
-                if target_user.is_active and active_superusers.count() <= 1:
+                if target_user.is_active and len(active_superusers) <= 1:
                     messages.error(
                         request,
                         "Action blocked: Cannot revoke privileges from the last active superuser. "
@@ -1147,36 +1170,53 @@ def health_check(request: HttpRequest) -> HttpResponse:
 
     is_ready = db_ok and cache_ok
     status_code = 200 if is_ready else 503
-    traffic = get_traffic_telemetry()
+    is_privileged = False
+    if db_ok:
+        is_privileged = bool(getattr(request, 'user', None) and request.user.is_authenticated and (request.user.is_staff or request.user.is_superuser))
+
+    # Minimal liveness probe payload for unauthenticated health checks (#36)
     payload = {
         "status": "healthy" if is_ready else "unhealthy",
-        "database": "connected" if db_ok else "disconnected",
-        "cache": "connected" if cache_ok else "disconnected",
-        "timestamp": timezone.now().isoformat(),
-        "version": "2.4.0",
-        "traffic_telemetry": {
-            "total_requests": traffic['total_requests'],
-            "avg_latency_ms": traffic['avg_latency_ms'],
-            "peak_rps": traffic['peak_rps'],
-            "uptime": traffic['uptime_display'],
-        }
     }
-    if not is_ready:
-        if not db_ok:
-            payload["error"] = str(db_error) if getattr(settings, 'DEBUG', False) else "Database connection unavailable."
-        elif not cache_ok:
-            payload["error"] = "Cache connection unavailable." 
+    traffic = {}
+
+    if is_privileged:
+        traffic = get_traffic_telemetry()
+        payload.update({
+            "database": "connected" if db_ok else "disconnected",
+            "cache": "connected" if cache_ok else "disconnected",
+            "timestamp": timezone.now().isoformat(),
+            "version": "2.4.0",
+            "traffic_telemetry": {
+                "total_requests": traffic['total_requests'],
+                "avg_latency_ms": traffic['avg_latency_ms'],
+                "peak_rps": traffic['peak_rps'],
+                "uptime": traffic['uptime_display'],
+            },
+        })
+        if not is_ready:
+            if not db_ok:
+                payload["error"] = str(db_error) if getattr(settings, 'DEBUG', False) else "Database connection unavailable."
+            elif not cache_ok:
+                payload["error"] = "Cache connection unavailable."
 
     # Return HTML if explicitly requested via format=html or if a browser sends text/html without format=json
     accept_header = request.headers.get('Accept', '') or ''
     wants_html = request.GET.get('format') == 'html' or ('text/html' in accept_header and request.GET.get('format') != 'json')
 
-    if wants_html:
+    if wants_html and is_privileged:
         return render(request, "nexus/health_check.html", {
             "payload": payload,
             "status_code": status_code,
             "db_ok": db_ok,
             "traffic": traffic,
+        }, status=status_code)
+    if wants_html:
+        return render(request, "nexus/health_check.html", {
+            "payload": payload,
+            "status_code": status_code,
+            "db_ok": db_ok,
+            "traffic": None,
         }, status=status_code)
 
     # Otherwise return raw JSON (API callers, monitoring, load-balancers, tests)
@@ -1273,6 +1313,20 @@ def dispatch_announcement_notifications(announcement: Announcement) -> int:
     return sent_count
 
 
+def _sanitize_action_url(raw_url: str) -> str:
+    """Allow only safe relative paths or http/https URLs for Announcement CTA links."""
+    val = (raw_url or '').strip()
+    if not val:
+        return ''
+    if val.startswith('/') and not val.startswith('//'):
+        return val
+    from urllib.parse import urlparse
+    parsed = urlparse(val)
+    if parsed.scheme.lower() in ('http', 'https') and parsed.netloc:
+        return val
+    return ''
+
+
 @login_required
 @user_passes_test(_is_staff_or_superuser)
 def admin_create_announcement(request: HttpRequest) -> HttpResponse:
@@ -1288,7 +1342,7 @@ def admin_create_announcement(request: HttpRequest) -> HttpResponse:
         target_degrees = request.POST.get('target_degrees', '').strip()
         target_gender = request.POST.get('target_gender', '').strip()
         target_users_raw = request.POST.get('target_users', '').strip()
-        action_url = request.POST.get('action_url', '').strip()
+        action_url = _sanitize_action_url(request.POST.get('action_url', ''))
         action_label = request.POST.get('action_label', '').strip()
         expires_at_raw = request.POST.get('expires_at', '').strip()
 
@@ -1405,7 +1459,7 @@ def admin_edit_announcement(request: HttpRequest, announcement_id: int) -> HttpR
         target_degrees = request.POST.get('target_degrees', '').strip()
         target_gender = request.POST.get('target_gender', '').strip()
         target_users_raw = request.POST.get('target_users', '').strip()
-        action_url = request.POST.get('action_url', '').strip()
+        action_url = _sanitize_action_url(request.POST.get('action_url', ''))
         action_label = request.POST.get('action_label', '').strip()
         expires_at_raw = request.POST.get('expires_at', '').strip()
         is_active = request.POST.get('is_active') in ['on', 'true', 'True', '1']
@@ -1441,7 +1495,7 @@ def admin_edit_announcement(request: HttpRequest, announcement_id: int) -> HttpR
         announcement.target_years = target_years if target_type == 'FILTERED' else ''
         announcement.target_degrees = target_degrees if target_type == 'FILTERED' else ''
         announcement.target_gender = target_gender if target_type == 'FILTERED' else ''
-        announcement.action_url = action_url
+        announcement.action_url = _sanitize_action_url(action_url)
         announcement.action_label = action_label
         announcement.expires_at = expires_at
         announcement.is_active = is_active
@@ -1481,7 +1535,7 @@ def admin_edit_announcement(request: HttpRequest, announcement_id: int) -> HttpR
     degrees = sorted(list(set(existing_degrees + default_degrees)))
 
     target_users_str = ', '.join(announcement.target_users.values_list('enrollment_number', flat=True))
-    expires_at_str = announcement.expires_at.strftime('%Y-%m-%dT%H:%M') if announcement.expires_at else ''
+    expires_at_str = timezone.localtime(announcement.expires_at).strftime('%Y-%m-%dT%H:%M') if announcement.expires_at else ''
 
     return render(request, 'nexus/operations_announcement_edit.html', {
         'announcement': announcement,
@@ -1622,9 +1676,11 @@ def dispatch_incident_reporter_email(report: Any) -> bool:
     if report.reporter and report.reporter.email:
         try:
             from django.template.loader import render_to_string
+            remarks = getattr(report, 'admin_reason', '') or getattr(report, 'admin_notes', '')
             subject = f"[Campus Nexus] Update on Incident Report Ref: {report.reference_id}"
-            text_body = render_to_string('emails/incident_status_update_reporter.txt', {'report': report})
-            html_body = render_to_string('emails/incident_status_update_reporter.html', {'report': report})
+            ctx = {'report': report, 'remarks': remarks}
+            text_body = render_to_string('emails/incident_status_update_reporter.txt', ctx)
+            html_body = render_to_string('emails/incident_status_update_reporter.html', ctx)
             return _send_email_with_fallback(
                 subject=subject,
                 text_body=text_body,
@@ -1664,19 +1720,25 @@ def resolve_incident_report(request: HttpRequest, report_id: int) -> HttpRespons
     }
     new_status = decision_status_map.get(decision, 'RESOLVED')
 
-    # Apply strike only if explicitly chosen by admin and target student exists
-    if apply_strike and report.reported_user:
-        User.objects.filter(id=report.reported_user.id).update(
-            behavior_reports=F('behavior_reports') + 1
-        )
-        report.strike_applied = True
+    with transaction.atomic():
+        report = get_object_or_404(RideIncidentReport.objects.select_for_update(), id=report_id)
+        if report.status in ('FORWARDED', 'ACTION_TAKEN', 'WARNING_ISSUED', 'DISMISSED', 'RESOLVED'):
+            messages.warning(request, f"Incident {report.reference_id} has already been adjudicated ({report.get_status_display()}).")
+            return redirect(f"{reverse('operational_dashboard')}?tab=safety")
 
-    report.status = new_status
-    report.admin_decision = decision
-    report.admin_reason = full_reason
-    report.resolved_by = request.user
-    report.resolved_at = timezone.now()
-    report.save()
+        # Apply strike only if explicitly chosen by admin and target student exists and not yet applied
+        if apply_strike and report.reported_user and not report.strike_applied:
+            User.objects.filter(id=report.reported_user.id).update(
+                behavior_reports=F('behavior_reports') + 1
+            )
+            report.strike_applied = True
+
+        report.status = new_status
+        report.admin_decision = decision
+        report.admin_reason = full_reason
+        report.resolved_by = request.user
+        report.resolved_at = timezone.now()
+        report.save()
 
     log_audit_event(
         event_type="INCIDENT_RESOLVED",
@@ -1717,15 +1779,23 @@ def admin_resolve_dm_report(request: HttpRequest, report_id: int) -> HttpRespons
     }
     new_status = decision_status_map.get(decision, 'RESOLVED')
 
-    # Apply strike only if explicitly chosen by admin and target student exists
-    if apply_strike and report.reported_user:
-        User.objects.filter(id=report.reported_user.id).update(
-            behavior_reports=F('behavior_reports') + 1
-        )
+    with transaction.atomic():
+        report = get_object_or_404(DirectMessageReport.objects.select_for_update(), id=report_id)
+        if report.status in ('INVESTIGATING', 'RESOLVED', 'DISMISSED'):
+            messages.warning(request, f"DM Report {report.reference_id} has already been adjudicated ({report.get_status_display()}).")
+            return redirect(f"{reverse('operational_dashboard')}?tab=safety")
 
-    report.status = new_status
-    report.admin_notes = f"[Decision: {decision}] {full_reason}"
-    report.save()
+        strike_note = ""
+        # Apply strike only if explicitly chosen by admin and target student exists and not yet applied
+        if apply_strike and report.reported_user and '[STRIKE_APPLIED]' not in (report.admin_notes or ''):
+            User.objects.filter(id=report.reported_user.id).update(
+                behavior_reports=F('behavior_reports') + 1
+            )
+            strike_note = " [STRIKE_APPLIED]"
+
+        report.status = new_status
+        report.admin_notes = f"[Decision: {decision}]{strike_note} {full_reason}"
+        report.save()
 
     log_audit_event(
         event_type="DM_REPORT_RESOLVED",
@@ -1748,8 +1818,14 @@ def admin_resolve_dm_report(request: HttpRequest, report_id: int) -> HttpRespons
 @require_POST
 def admin_update_feedback_status(request: HttpRequest, feedback_id: int) -> HttpResponse:
     """Update feedback / bug status between OPEN, IN_REVIEW, and RESOLVED."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
     feedback = get_object_or_404(PlatformFeedback, pk=feedback_id)
     new_status = request.POST.get('status', '').strip().upper()
+    is_ajax = (
+        request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        or 'application/json' in (request.headers.get('Accept') or '')
+    )
     if new_status in ('OPEN', 'IN_REVIEW', 'RESOLVED'):
         old_status = feedback.status
         feedback.status = new_status
@@ -1760,11 +1836,22 @@ def admin_update_feedback_status(request: HttpRequest, feedback_id: int) -> Http
             description=f"Admin {request.user.enrollment_number} moved feedback #{feedback.id} from {old_status} to {new_status}",
             target_id=str(feedback.id),
         )
-        messages.success(request, f"Feedback #{feedback.id} status updated to {feedback.get_status_display()}.")
+        msg = f"Feedback #{feedback.id} status updated to {feedback.get_status_display()}."
+        if is_ajax:
+            return JsonResponse({
+                'success': True,
+                'feedback_id': feedback.id,
+                'status': feedback.status,
+                'status_display': feedback.get_status_display(),
+                'message': msg,
+            })
+        messages.success(request, msg)
     else:
+        if is_ajax:
+            return JsonResponse({'success': False, 'error': 'Invalid feedback status selected.'}, status=400)
         messages.error(request, "Invalid feedback status selected.")
     next_url = request.POST.get('next') or request.GET.get('next')
-    if next_url:
+    if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
         return redirect(next_url)
     return redirect(f"{reverse('operational_dashboard')}?tab=feedback")
 
@@ -1809,6 +1896,10 @@ def update_proctorial_routing(request: HttpRequest) -> HttpResponse:
 @require_POST
 def admin_reset_user_password(request: HttpRequest) -> HttpResponse:
     """Admin tool to unlock a locked-out student account and set a temporary password."""
+    if not check_step_up_or_recent_auth(request):
+        messages.error(request, "Privileged session expired. Please confirm your admin password to reset user credentials.")
+        return redirect(f"{reverse('operational_dashboard')}?tab=accounts")
+
     enrollment = request.POST.get('enrollment_number', '').strip().upper()
     new_pw = request.POST.get('new_password', '').strip()
     unlock_only = request.POST.get('unlock_only') in ('1', 'true', 'on', True)
@@ -1822,6 +1913,20 @@ def admin_reset_user_password(request: HttpRequest) -> HttpResponse:
         messages.error(request, "Permission denied: Staff cannot reset superuser passwords.")
         return redirect('operational_dashboard')
 
+    if not unlock_only:
+        if not new_pw:
+            import secrets
+            new_pw = f"Nexus#{secrets.token_hex(4).upper()}!"
+        else:
+            from django.contrib.auth.password_validation import validate_password
+            from django.core.exceptions import ValidationError
+            try:
+                validate_password(new_pw, target_user)
+            except ValidationError as exc:
+                for err in exc.messages:
+                    messages.error(request, err)
+                return redirect(f"{reverse('operational_dashboard')}?tab=accounts")
+
     # Unlock account & reset failed attempts
     target_user.is_active = True
     if hasattr(target_user, 'failed_login_attempts'):
@@ -1830,22 +1935,46 @@ def admin_reset_user_password(request: HttpRequest) -> HttpResponse:
         target_user.lockout_until = None
 
     if not unlock_only:
-        if not new_pw:
-            import secrets
-            new_pw = f"Nexus#{secrets.token_hex(4).upper()}!"
         target_user.set_password(new_pw)
 
     target_user.save()
 
-    # Flush active sessions
+    # Flush all active platform, cached, DB, and WebSocket sessions
+    from django.contrib.sessions.backends.cached_db import SessionStore as CachedSessionStore
+    from accounts.utils import broadcast_user_session_revocation
+
+    for ups in UserPlatformSession.objects.filter(user=target_user):
+        try:
+            CachedSessionStore(session_key=ups.session_key).delete()
+        except Exception:
+            pass
     UserPlatformSession.objects.filter(user=target_user).delete()
+
+    for s in Session.objects.filter(expire_date__gt=timezone.now()):
+        try:
+            data = s.get_decoded()
+            if str(data.get('_auth_user_id')) == str(target_user.pk):
+                try:
+                    CachedSessionStore(session_key=s.session_key).delete()
+                except Exception:
+                    pass
+                s.delete()
+        except Exception:
+            pass
+
     if getattr(target_user, 'current_session_key', None):
         for k in target_user.current_session_key.split(','):
             k = k.strip()
             if k:
+                try:
+                    CachedSessionStore(session_key=k).delete()
+                except Exception:
+                    pass
                 Session.objects.filter(session_key=k).delete()
         target_user.current_session_key = ''
         target_user.save(update_fields=['current_session_key'])
+
+    broadcast_user_session_revocation(target_user.pk, 'Password reset by platform administrator.')
 
     log_audit_event(
         event_type="ADMIN_PASSWORD_RESET",
@@ -1857,7 +1986,10 @@ def admin_reset_user_password(request: HttpRequest) -> HttpResponse:
     if unlock_only:
         messages.success(request, f"Account {target_user.enrollment_number} ({target_user.get_full_name()}) unlocked successfully. Login failure counters reset.")
     else:
-        messages.success(request, f"Password for {target_user.enrollment_number} reset to: '{new_pw}'. Share this temporary credential securely with the student.")
+        messages.success(
+            request,
+            f"Password for {target_user.enrollment_number} has been updated and all active sessions revoked. Deliver the temporary credential via an out-of-band channel.",
+        )
     return redirect(f"{reverse('operational_dashboard')}?tab=accounts")
 
 

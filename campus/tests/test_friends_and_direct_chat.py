@@ -4,6 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from datetime import timedelta
+from django.core.cache import cache
 from django.utils import timezone
 from accounts.models import DirectMessage, DirectMessageReport, Friendship, User
 
@@ -11,6 +12,7 @@ from accounts.models import DirectMessage, DirectMessageReport, Friendship, User
 class FriendDirectChatAndPrivacyTests(TestCase):
 
     def setUp(self):
+        cache.clear()
         self.user1 = User.objects.create_user(
             username='2024BCSE301',
             enrollment_number='2024BCSE301',
@@ -70,23 +72,28 @@ class FriendDirectChatAndPrivacyTests(TestCase):
         self.assertIn("Today", msg.read_at_display)
         self.assertTrue(len(msg.read_at_time) >= 4)
 
-    def test_non_friends_can_access_and_send_direct_chat(self):
-        """Non-friends can directly message each other without prior friendship."""
+    def test_non_friends_cannot_send_direct_chat(self):
+        """Non-friends cannot send new direct messages without prior friendship (#65)."""
         self.client.force_login(self.stranger)
         response = self.client.get(reverse('direct_chat', args=[self.user1.enrollment_number]))
         self.assertEqual(response.status_code, 200)
 
-        # Stranger can send message to user1
+        # Stranger POST is rejected (redirects to profile for HTML, 403 for JSON/AJAX)
         post_resp = self.client.post(
             reverse('direct_chat', args=[self.user1.enrollment_number]),
             {'content': 'Hi user1, reaching out directly!'},
         )
-        self.assertRedirects(post_resp, reverse('direct_chat', args=[self.user1.enrollment_number]))
-        self.assertTrue(
+        self.assertRedirects(post_resp, reverse('profile', args=[self.user1.enrollment_number]))
+        ajax_resp = self.client.post(
+            reverse('direct_chat', args=[self.user1.enrollment_number]),
+            {'content': 'Hi user1, reaching out directly!'},
+            HTTP_ACCEPT='application/json',
+        )
+        self.assertEqual(ajax_resp.status_code, 403)
+        self.assertFalse(
             DirectMessage.objects.filter(
                 sender=self.stranger,
                 recipient=self.user1,
-                content='Hi user1, reaching out directly!'
             ).exists()
         )
 
@@ -157,6 +164,9 @@ class FriendDirectChatAndPrivacyTests(TestCase):
         self.assertIn('Recent message (10m ago)', rep15.transcript_snapshot)
         self.assertNotIn('Older message (30m ago)', rep15.transcript_snapshot)
 
+        # Backdate prior report to test subsequent timeframes without triggering 10-min dedup
+        DirectMessageReport.objects.filter(id=rep15.id).update(created_at=now - timedelta(minutes=15))
+
         # 2. 1 hour timeframe: should include m1 and m2
         self.client.post(
             reverse('report_direct_chat', args=[self.user2.enrollment_number]),
@@ -174,6 +184,8 @@ class FriendDirectChatAndPrivacyTests(TestCase):
         self.assertIn('Older message (30m ago)', rep1h.transcript_snapshot)
         self.assertNotIn('Hours ago message (5h ago)', rep1h.transcript_snapshot)
 
+        DirectMessageReport.objects.filter(id=rep1h.id).update(created_at=now - timedelta(minutes=15))
+
         # 3. 1 day timeframe: should include m1, m2, m3
         self.client.post(
             reverse('report_direct_chat', args=[self.user2.enrollment_number]),
@@ -189,6 +201,8 @@ class FriendDirectChatAndPrivacyTests(TestCase):
         self.assertEqual(rep1d.transcript_message_count, 3)
         self.assertIn('Hours ago message (5h ago)', rep1d.transcript_snapshot)
         self.assertNotIn('Ancient message (3d ago)', rep1d.transcript_snapshot)
+
+        DirectMessageReport.objects.filter(id=rep1d.id).update(created_at=now - timedelta(minutes=15))
 
         # 4. Lifetime timeframe: should include all 4 messages
         self.client.post(

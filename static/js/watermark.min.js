@@ -396,7 +396,7 @@ function syncLightPenanceTimer() {
     }
 
     const currentTheme = document.documentElement.getAttribute('data-bs-theme');
-    let penaltyUntil = parseInt(localStorage.getItem('nexus_light_penalty_until') || '0', 10);
+    const rawPenalty = localStorage.getItem('nexus_light_penalty_until');
     const now = Date.now();
 
     if (currentTheme !== 'light') {
@@ -404,13 +404,20 @@ function syncLightPenanceTimer() {
         return;
     }
 
+    if (rawPenalty === 'served') {
+        removePenanceWidget();
+        return;
+    }
+
+    let penaltyUntil = parseInt(rawPenalty || '0', 10);
+
     // Auto-engage 3-minute lockout if entering or reloading in light mode
-    if (!penaltyUntil || penaltyUntil <= 0) {
+    if (!penaltyUntil || isNaN(penaltyUntil) || penaltyUntil <= 0) {
         penaltyUntil = now + 180000;
         localStorage.setItem('nexus_light_penalty_until', penaltyUntil.toString());
         pingThemeServerEvent('light', 'penance_engaged');
     } else if (now >= penaltyUntil) {
-        localStorage.removeItem('nexus_light_penalty_until');
+        localStorage.setItem('nexus_light_penalty_until', 'served');
         sessionStorage.removeItem('nexus_horror_milestones');
         showEccentricToast("Penance served. Dark mode unlocked.", 'bi-unlock-fill', 3500);
         pingThemeServerEvent('dark', 'penance_released');
@@ -527,7 +534,8 @@ function removePenanceWidget() {
 window.toggleNexusTheme = function () {
     const isPunishEnabled = !document.body || document.body.dataset.lightPunishment !== 'false';
     const current = document.documentElement.getAttribute('data-bs-theme') || 'dark';
-    const penaltyUntil = parseInt(localStorage.getItem('nexus_light_penalty_until') || '0', 10);
+    const rawPenalty = localStorage.getItem('nexus_light_penalty_until');
+    const penaltyUntil = (rawPenalty && rawPenalty !== 'served') ? parseInt(rawPenalty, 10) : 0;
     const now = Date.now();
 
     const btns = document.querySelectorAll('#theme-toggle-btn, .theme-toggle-btn');
@@ -1302,6 +1310,18 @@ if (transitionPanickingTimeout) clearTimeout(transitionPanickingTimeout);
 if (transitionPanickingTimeout2) clearTimeout(transitionPanickingTimeout2);
 if (activeTransitionWobble) activeTransitionWobble.cancel();
 document.documentElement.classList.remove('zen-incoming-page');
+getScatterTargets().forEach(el => {
+    el.style.transition = '';
+    el.style.transform = '';
+    el.style.opacity = '';
+    el.style.pointerEvents = '';
+});
+const navbar = document.querySelector('.navbar-custom');
+if (navbar) {
+    navbar.style.transition = '';
+    navbar.style.transform = '';
+    navbar.style.opacity = '';
+}
 });
 }
 function startEngine() {

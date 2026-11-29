@@ -34,8 +34,11 @@ def update_planned_stay(
     
     Verifies cross-group non-overlap and auto-rescinds any now-overlapping pending requests.
     """
-    # 1. Lock user row to serialize date changes
-    User.objects.select_for_update().get(id=actor.id)
+    # 1. Lock member's User row to serialize date changes
+    target_user_id = AccommodationMembership.objects.filter(id=membership_id).values_list('user_id', flat=True).first()
+    if not target_user_id:
+        raise ApplicationStateError("Membership not found.")
+    User.objects.select_for_update().get(id=target_user_id)
 
     membership = AccommodationMembership.objects.select_for_update().get(id=membership_id)
 
@@ -108,7 +111,7 @@ def leave_group(membership_id, actor: User) -> AccommodationMembership:
         raise ApplicationStateError("Membership is already inactive.")
 
     # If owner leaves while recruitment is OPEN, block unless transferred or recruitment closed
-    if group.current_owner == actor and group.recruitment_status == RecruitmentStatus.OPEN:
+    if group.current_owner_id == membership.user_id and group.recruitment_status == RecruitmentStatus.OPEN:
         active_peer_count = group.memberships.filter(
             status=MembershipStatus.ACTIVE
         ).exclude(id=membership.id).count()
@@ -124,7 +127,7 @@ def leave_group(membership_id, actor: User) -> AccommodationMembership:
     membership.save(update_fields=['status', 'left_at', 'departure_type', 'updated_at'])
 
     # If owner leaves, clear current owner
-    if group.current_owner == actor:
+    if group.current_owner_id == membership.user_id:
         group.current_owner = None
 
     # Check remaining active occupants
@@ -191,6 +194,9 @@ def remove_member(
     if membership.user == actor:
         raise PermissionDeniedError("Owner cannot self-remove via remove_member. Use leave_group instead.")
 
+    if membership.user_id == group.current_owner_id and not actor.is_staff:
+        raise PermissionDeniedError("Cannot remove the current group owner. Transfer ownership first.")
+
     if membership.status != MembershipStatus.ACTIVE:
         raise ApplicationStateError("Cannot remove an inactive member.")
 
@@ -209,8 +215,16 @@ def remove_member(
         'removed_by', 'updated_at'
     ])
 
+    if membership.user_id == group.current_owner_id:
+        group.current_owner = None
+    remaining_active = group.memberships.filter(status=MembershipStatus.ACTIVE).count()
+    if remaining_active == 0:
+        group.group_status = GroupStatus.ENDED
+        group.recruitment_status = RecruitmentStatus.CLOSED
+        group.current_owner = None
+
     group.version += 1
-    group.save(update_fields=['version', 'updated_at'])
+    group.save(update_fields=['current_owner', 'group_status', 'recruitment_status', 'version', 'updated_at'])
 
     # If capacity opened up in an active AUTO group, process the FIFO queue
     if (

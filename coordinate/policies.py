@@ -172,7 +172,9 @@ def can_view_ride_identity(viewer: Optional[User], ride, target_user: User) -> b
         return False
 
     consent = RideConsent.objects.filter(ride=ride, user=target_user, is_revoked=False).first()
-    if consent and not consent.disclose_ride_identity:
+    if consent:
+        return bool(consent.disclose_ride_identity)
+    if RideConsent.objects.filter(ride=ride, user=target_user, is_revoked=True).exists():
         return False
 
     return True

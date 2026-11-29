@@ -37,15 +37,13 @@ class SingleSessionMiddleware:
 
             if actual_key:
                 is_valid = True
-                if hasattr(request.user, 'is_session_valid'):
-                    active_keys = request.user.get_active_session_keys()
-                    if active_keys:
-                        is_valid = request.user.is_session_valid(actual_key)
-                else:
-                    expected_key = getattr(request.user, 'current_session_key', '')
-                    if expected_key:
-                        actual_hash = hash_otp(actual_key)
-                        is_valid = (actual_key in expected_key.split(',') or actual_hash in expected_key.split(','))
+                active_keys = request.user.get_active_session_keys() if hasattr(request.user, 'get_active_session_keys') else []
+                expected_key = getattr(request.user, 'current_session_key', '')
+                if active_keys:
+                    is_valid = request.user.is_session_valid(actual_key)
+                elif expected_key:
+                    actual_hash = hash_otp(actual_key)
+                    is_valid = (actual_key in expected_key.split(',') or actual_hash in expected_key.split(','))
 
                 if not is_valid:
                     logout(request)
@@ -107,6 +105,18 @@ class IdleSessionTimeoutMiddleware:
 
                         if elapsed > idle_timeout:
                             logout(request)
+                            if idle_timeout == 14 * 86400:
+                                timeout_label = "2 weeks"
+                            elif idle_timeout >= 86400:
+                                days = idle_timeout // 86400
+                                timeout_label = f"{days} day{'s' if days != 1 else ''}"
+                            elif idle_timeout >= 3600:
+                                hours = idle_timeout // 3600
+                                timeout_label = f"{hours} hour{'s' if hours != 1 else ''}"
+                            else:
+                                mins = max(1, idle_timeout // 60)
+                                timeout_label = f"{mins} minute{'s' if mins != 1 else ''}"
+                            timeout_msg = f"Your session has expired due to {timeout_label} of inactivity. Please sign in again."
                             if request.path_info.startswith('/api/'):
                                 return JsonResponse(
                                     {
@@ -117,12 +127,12 @@ class IdleSessionTimeoutMiddleware:
                                     status=401,
                                 )
                             if request.headers.get('HX-Request') == 'true':
-                                messages.info(request, "Your session has expired due to 2 weeks of inactivity. Please sign in again.")
+                                messages.info(request, timeout_msg)
                                 response = HttpResponse(status=200)
                                 response['HX-Redirect'] = reverse('login')
                                 return response
 
-                            messages.info(request, "Your session has expired due to 2 weeks of inactivity. Please sign in again.")
+                            messages.info(request, timeout_msg)
                             return redirect('login')
 
                     # Throttle updating last_activity to avoid saving the session on every request
@@ -172,12 +182,21 @@ class ClientIdentityLoggingMiddleware:
             else:
                 client_key = request.META.get('REMOTE_ADDR')
 
-            # 2. Extract real IP from proxy headers if present
-            real_ip = (
-                request.META.get('HTTP_CF_CONNECTING_IP', '').strip()
-                or (request.META.get('HTTP_X_FORWARDED_FOR', '').split(',')[0].strip() if request.META.get('HTTP_X_FORWARDED_FOR') else None)
-                or request.META.get('REMOTE_ADDR')
-            )
+            # 2. Extract real IP securely from trusted proxy headers
+            from accounts.throttling import get_client_ip, _is_trusted_proxy
+            import ipaddress as _ipaddr
+            remote_addr = (request.META.get('REMOTE_ADDR') or '127.0.0.1').strip()[:45]
+            trusted_proxies = getattr(settings, 'TRUSTED_PROXY_IPS', ['127.0.0.1'])
+            cf_ip = (request.META.get('HTTP_CF_CONNECTING_IP') or '').strip()[:45]
+            real_ip = None
+            if cf_ip and _is_trusted_proxy(remote_addr, trusted_proxies):
+                try:
+                    _ipaddr.ip_address(cf_ip)
+                    real_ip = cf_ip
+                except ValueError:
+                    real_ip = None
+            if not real_ip:
+                real_ip = (get_client_ip(request) or '')[:45]
 
             # 3. Resolve user identity
             user = getattr(request, 'user', None)

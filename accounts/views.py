@@ -40,6 +40,7 @@ logger = logging.getLogger(__name__)
 from django.db.models import Case, Count, IntegerField, OuterRef, Q, Subquery, When
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.template.defaultfilters import date as date_filter
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -215,7 +216,6 @@ def is_downloaded_app_request(request) -> bool:
     return False
 
 
-@rate_limit(key_prefix='login', limit=10, period_seconds=60)
 def custom_csrf_failure(request, reason=""):
     """Redirect already-authenticated users on stale /login/ CSRF failures instead of showing 403."""
     if getattr(request, 'user', None) and request.user.is_authenticated and request.path == '/login/':
@@ -224,6 +224,7 @@ def custom_csrf_failure(request, reason=""):
     return csrf_failure(request, reason=reason)
 
 
+@rate_limit(key_prefix='login', limit=10, period_seconds=60)
 def custom_login_view(request, extra_context=None):
     """Enrollment-based authentication with single concurrent session & 2FA intercept.
     Compatible with Django admin login redirection (admin.site.login = custom_login_view).
@@ -330,7 +331,7 @@ def custom_login_view(request, extra_context=None):
         form = EnrollmentAuthenticationForm(request)
 
     is_app = is_downloaded_app_request(request)
-    remembered_enrollment = request.COOKIES.get('nexus_app_remembered_user', '') or request.GET.get('remembered_enrollment', '')
+    remembered_enrollment = request.COOKIES.get('nexus_app_remembered_user', '')
     remembered_user = None
     has_app_passkey = False
     if remembered_enrollment:
@@ -493,30 +494,60 @@ def two_factor_verify(request):
     })
 
 
+def _is_trusted_webauthn_host(host: str, request) -> bool:
+    """Validate host candidate against request host, ALLOWED_HOSTS, configured origins, or known tunnel domains."""
+    if not host:
+        return False
+    h = host.lower().strip()
+    req_host = (request.get_host() or '').split(':')[0].lower()
+    if h == req_host or h in ('localhost', '127.0.0.1', 'testserver'):
+        return True
+    if h.endswith('.trycloudflare.com'):
+        return True
+    for ah in getattr(settings, 'ALLOWED_HOSTS', []):
+        ah_clean = str(ah).strip().lower()
+        if ah_clean == '*':
+            continue
+        if ah_clean.startswith('.') and (h == ah_clean[1:] or h.endswith(ah_clean)):
+            return True
+        if h == ah_clean.split(':')[0]:
+            return True
+    from urllib.parse import urlparse
+    for allowed_orig in getattr(settings, 'WEBAUTHN_ALLOWED_ORIGINS', []):
+        p = urlparse(allowed_orig)
+        if p.hostname and p.hostname.lower() == h:
+            return True
+    return False
+
+
 def _get_webauthn_origin_and_rp_id(request):
     """
     Extract the effective WebAuthn origin, server expected rp_id, and client rp_id from request.
-    Handles Cloudflare Tunnels (trycloudflare.com), ngrok, custom domains,
-    and local development (localhost / 127.0.0.1).
+    Validates untrusted Origin/X-Forwarded-Host headers against allowed hosts & configured origins.
     """
+    from urllib.parse import urlparse
     origin_header = request.headers.get('origin') or request.META.get('HTTP_ORIGIN')
     forwarded_host = request.META.get('HTTP_X_FORWARDED_HOST')
     forwarded_proto = request.META.get('HTTP_X_FORWARDED_PROTO')
 
-    # 1. Determine origin
+    canonical_proto = 'https' if request.is_secure() else 'http'
+    canonical_host = request.get_host()
+    effective_origin = f"{canonical_proto}://{canonical_host}"
+
     if origin_header:
-        effective_origin = origin_header.rstrip('/')
-    elif forwarded_host:
-        proto = forwarded_proto or ('https' if request.is_secure() else 'http')
+        candidate = origin_header.rstrip('/')
+        parsed_cand = urlparse(candidate)
+        if candidate in getattr(settings, 'WEBAUTHN_ALLOWED_ORIGINS', []) or (
+            parsed_cand.scheme in ('https', 'http') and _is_trusted_webauthn_host(parsed_cand.hostname, request)
+        ):
+            effective_origin = candidate
+    elif forwarded_host and _is_trusted_webauthn_host(forwarded_host.split(':')[0], request):
+        proto = forwarded_proto if forwarded_proto in ('http', 'https') else canonical_proto
         effective_origin = f"{proto}://{forwarded_host}"
-    else:
-        proto = 'https' if request.is_secure() else 'http'
-        effective_origin = f"{proto}://{request.get_host()}"
 
     # 2. Extract domain/host without port
-    from urllib.parse import urlparse
     parsed = urlparse(effective_origin) if effective_origin else None
-    host_candidate = parsed.hostname if (parsed and parsed.hostname) else (forwarded_host or request.get_host()).split(':')[0]
+    host_candidate = parsed.hostname if (parsed and parsed.hostname) else canonical_host.split(':')[0]
 
     # WebAuthn rp.id cannot be an IP address (RFC 6265 / WebAuthn Level 2)
     import ipaddress
@@ -537,41 +568,48 @@ def _get_webauthn_rp_id(request):
     return client_rp_id
 
 
-@rate_limit(key_prefix='passkey_auth_chal', limit=10, period_seconds=60)
+@rate_limit(key_prefix='passkey_auth_chal', limit=10, period_seconds=60, methods=('GET', 'POST'))
 def passkey_auth_challenge(request):
     """Generate WebAuthn challenge for bypassing 2FA or direct 1-touch passkey sign-in on downloaded app."""
     user_id = request.session.get('pre_2fa_user_id') or (request.user.pk if request.user.is_authenticated else None)
+    now_ts = timezone.now().timestamp()
 
-    # Direct passkey login on downloaded app: resolve user by enrollment if no active pre_2fa session
+    # Validate pre_2fa session freshness if present
+    if request.session.get('pre_2fa_user_id'):
+        pre_2fa_time = request.session.get('pre_2fa_time')
+        if not pre_2fa_time or (now_ts - pre_2fa_time) > 300:
+            return JsonResponse({'error': 'Authentication session expired. Please sign in again.'}, status=401)
+
+    # Direct passkey login on downloaded app: resolve strictly via trusted remembered cookie (isolated from pre_2fa_user_id)
     if not user_id:
-        enrollment = request.GET.get('enrollment_number', '').strip()
-        if not enrollment and request.body:
+        cookie_enrollment = request.COOKIES.get('nexus_app_remembered_user', '').strip().upper()
+        req_enrollment = request.GET.get('enrollment_number', '').strip().upper()
+        if not req_enrollment and request.body:
             try:
                 body_data = json.loads(request.body.decode('utf-8'))
-                enrollment = body_data.get('enrollment_number', '').strip()
+                req_enrollment = str(body_data.get('enrollment_number', '')).strip().upper()
             except Exception:
                 pass
-        if not enrollment:
-            enrollment = request.COOKIES.get('nexus_app_remembered_user', '').strip()
 
-        if enrollment:
+        # Prevent arbitrary user enumeration: require matching remembered device cookie for unauthenticated challenge lookup
+        target_enrollment = ''
+        if cookie_enrollment and (not req_enrollment or req_enrollment == cookie_enrollment):
+            target_enrollment = cookie_enrollment
+
+        if target_enrollment:
             target_user = User.objects.filter(
-                enrollment_number=enrollment.upper(),
+                enrollment_number=target_enrollment,
                 is_active=True,
+                is_deleted=False,
             ).first()
             if target_user and PasskeyCredential.objects.filter(user=target_user).exists():
                 user_id = target_user.pk
-                request.session['pre_2fa_user_id'] = target_user.pk
-                request.session['pre_2fa_time'] = timezone.now().timestamp()
+                request.session['passkey_direct_login_user_id'] = target_user.pk
+                request.session['passkey_direct_login_time'] = now_ts
                 request.session['is_downloaded_app'] = is_downloaded_app_request(request)
 
     if not user_id:
         return JsonResponse({'error': 'No authentication session in progress.'}, status=401)
-
-    pre_2fa_time = request.session.get('pre_2fa_time')
-    now_ts = timezone.now().timestamp()
-    if request.session.get('pre_2fa_user_id') and (not pre_2fa_time or (now_ts - pre_2fa_time) > 300):
-        return JsonResponse({'error': 'Authentication session expired. Please sign in again.'}, status=401)
 
     user = get_object_or_404(User, id=user_id)
     challenge = generate_webauthn_challenge()
@@ -594,11 +632,21 @@ def passkey_auth_challenge(request):
 @require_POST
 def passkey_auth_verify(request):
     """Verify WebAuthn client assertion and bypass 2FA upon biometric / Windows Hello match."""
-    user_id = request.session.get('pre_2fa_user_id')
-    pre_2fa_time = request.session.get('pre_2fa_time')
     now_ts = timezone.now().timestamp()
+    pre_2fa_user_id = request.session.get('pre_2fa_user_id')
+    direct_user_id = request.session.get('passkey_direct_login_user_id')
 
-    if not user_id or not pre_2fa_time or (now_ts - pre_2fa_time) > 300:
+    if pre_2fa_user_id:
+        user_id = pre_2fa_user_id
+        session_time = request.session.get('pre_2fa_time')
+    elif direct_user_id:
+        user_id = direct_user_id
+        session_time = request.session.get('passkey_direct_login_time')
+    else:
+        user_id = None
+        session_time = None
+
+    if not user_id or not session_time or (now_ts - session_time) > 300:
         return JsonResponse({'success': False, 'error': 'Session expired. Please sign in again.'}, status=401)
 
     user = get_object_or_404(User, id=user_id)
@@ -606,6 +654,8 @@ def passkey_auth_verify(request):
         request.session.pop('pre_2fa_user_id', None)
         request.session.pop('pre_2fa_redirect', None)
         request.session.pop('pre_2fa_time', None)
+        request.session.pop('passkey_direct_login_user_id', None)
+        request.session.pop('passkey_direct_login_time', None)
         return JsonResponse({'success': False, 'error': 'Account is inactive or disabled.'}, status=403)
     redirect_to = _safe_redirect_url(request, request.session.get('pre_2fa_redirect', '/dashboard/'), fallback='/dashboard/')
     challenge = request.session.pop('passkey_challenge', '')
@@ -635,6 +685,8 @@ def passkey_auth_verify(request):
             request.session.pop('pre_2fa_redirect', None)
             request.session.pop('pre_2fa_time', None)
             request.session.pop('pre_2fa_method', None)
+            request.session.pop('passkey_direct_login_user_id', None)
+            request.session.pop('passkey_direct_login_time', None)
 
             auth_login(request, user, backend='django.contrib.auth.backends.ModelBackend')
             enforce_single_session_login(request, user)
@@ -679,6 +731,9 @@ def passkey_auth_verify(request):
 @rate_limit(key_prefix='passkey_reg_chal', limit=10, period_seconds=60)
 def passkey_reg_challenge(request):
     """Generate registration challenge for saving a biometric / Windows Hello key. Requires recent reauthentication."""
+    from accounts.demo import is_guest_demo
+    if is_guest_demo(request):
+        return JsonResponse({'success': False, 'error': 'Restricted in Guest Demo Mode.'}, status=403)
     from accounts.utils import is_passkey_step_up_active
     if not is_passkey_step_up_active(request):
         return JsonResponse({
@@ -752,6 +807,9 @@ def get_device_of_origin_from_ua(user_agent: str) -> str:
 @require_POST
 def passkey_reg_verify(request):
     """Register and store new PasskeyCredential for the authenticated student. Requires recent reauthentication."""
+    from accounts.demo import is_guest_demo
+    if is_guest_demo(request):
+        return JsonResponse({'success': False, 'error': 'Restricted in Guest Demo Mode.'}, status=403)
     from accounts.utils import is_passkey_step_up_active
     if not is_passkey_step_up_active(request):
         return JsonResponse({
@@ -939,6 +997,9 @@ def verify_security_step_up(request):
 @require_POST
 def passkey_delete(request, credential_id):
     """Delete a registered passkey credential after verifying recent reauthentication."""
+    from accounts.demo import is_guest_demo
+    if is_guest_demo(request):
+        return JsonResponse({'success': False, 'error': 'Restricted in Guest Demo Mode.'}, status=403)
     from accounts.utils import is_passkey_step_up_active
     if not is_passkey_step_up_active(request):
         return JsonResponse({
@@ -1087,6 +1148,9 @@ def send_security_otp(request):
     """Dispatch phone and email OTP to currently logged-in student to authorize security edits.
     Strictly dispatches to the stored contact details of request.user; client overrides are ignored.
     """
+    from accounts.demo import is_guest_demo
+    if is_guest_demo(request):
+        return JsonResponse({'success': False, 'error': 'Restricted in Guest Demo Mode.'}, status=403)
     user = request.user
     if user.is_debug_account:
         request.session['security_otp_verified_until'] = (timezone.now() + timedelta(minutes=5)).isoformat()
@@ -1200,16 +1264,32 @@ def forgot_password_view(request):
             ok, msg = verify_phone_otp(user, submitted_code=otp_code, purpose='PASSWORD_RESET')
             if ok:
                 user.set_password(new_password)
-                # Revoke all active sessions for this user across all devices/API
+                # Revoke all active platform, cache, DB, and WebSocket sessions across all devices
+                from django.contrib.sessions.backends.cached_db import SessionStore as CachedSessionStore
+                from accounts.models import UserPlatformSession
+                from accounts.utils import broadcast_user_session_revocation
+
+                for ups in UserPlatformSession.objects.filter(user=user):
+                    try:
+                        CachedSessionStore(session_key=ups.session_key).delete()
+                    except Exception:
+                        pass
+                UserPlatformSession.objects.filter(user=user).delete()
+
                 for s in Session.objects.filter(expire_date__gt=timezone.now()):
                     try:
                         data = s.get_decoded()
                         if str(data.get('_auth_user_id')) == str(user.pk):
+                            try:
+                                CachedSessionStore(session_key=s.session_key).delete()
+                            except Exception:
+                                pass
                             s.delete()
                     except Exception:
                         pass
                 user.current_session_key = ''
-                user.save()
+                user.save(update_fields=['password', 'current_session_key'])
+                broadcast_user_session_revocation(user.pk, 'Password was reset.')
                 request.session.pop('reset_user_id', None)
                 request.session.pop('reset_requested_at', None)
                 from accounts.utils import broadcast_user_session_revocation
@@ -1923,8 +2003,22 @@ def profile_view(request, enrollment_number):
                     return redirect('profile', enrollment_number=profile_user.enrollment_number)
 
         if email_changed:
+            from django.core.validators import validate_email as django_validate_email
+            try:
+                django_validate_email(new_email)
+            except ValidationError:
+                messages.error(request, "Please enter a valid email address.")
+                return redirect('profile', enrollment_number=profile_user.enrollment_number)
             if User.objects.filter(email=new_email, is_deleted=False).exclude(pk=profile_user.pk).exists():
                 messages.error(request, "This email address is already registered to another active account.")
+                return redirect('profile', enrollment_number=profile_user.enrollment_number)
+
+        if phone_changed:
+            from accounts.two_factor import validate_phone_number
+            try:
+                new_phone = validate_phone_number(new_phone)
+            except ValidationError as e:
+                messages.error(request, e.message)
                 return redirect('profile', enrollment_number=profile_user.enrollment_number)
 
         if password_changed:
@@ -2118,7 +2212,12 @@ def account_settings_view(request, section=None):
 
     # Check session grace window for security changes (honoring recent re-auth or OTP step-up)
     from accounts.utils import is_passkey_step_up_active
+    from accounts.demo import is_guest_demo
     grace_active = is_passkey_step_up_active(request, max_age_seconds=1800)
+
+    if request.method == 'POST' and is_guest_demo(request):
+        messages.error(request, "Account settings modifications are disabled in Guest Demo Mode.")
+        return redirect('account_settings')
 
     if request.method == 'POST':
         action = request.POST.get('settings_action', section).strip().lower()
@@ -2145,15 +2244,23 @@ def account_settings_view(request, section=None):
                     grace_active = True
 
             if email_changed:
+                from django.core.validators import validate_email as django_validate_email
+                try:
+                    django_validate_email(new_email)
+                except ValidationError:
+                    messages.error(request, "Please enter a valid email address.")
+                    return redirect('account_settings_section', section='personal')
                 if User.objects.filter(email=new_email, is_deleted=False).exclude(pk=profile_user.pk).exists():
                     messages.error(request, "This email address is already registered to another active account.")
                     return redirect('account_settings_section', section='personal')
                 profile_user.email = new_email
 
             if phone_changed:
-                norm_phone = normalize_phone_number(new_phone)
-                if len(norm_phone) > 15:
-                    messages.error(request, "Phone number exceeds maximum length of 15 digits.")
+                from accounts.two_factor import validate_phone_number
+                try:
+                    norm_phone = validate_phone_number(new_phone)
+                except ValidationError as e:
+                    messages.error(request, e.message)
                     return redirect('account_settings_section', section='personal')
                 profile_user.phone_number = norm_phone
 
@@ -2330,7 +2437,7 @@ def account_settings_view(request, section=None):
 def user_search(request):
     """Search for students by enrollment number or name with privacy filtering."""
     from accounts.demo import is_guest_demo
-    if is_guest_demo(request) or not can_view_student_directory(request.user):
+    if is_guest_demo(request):
         messages.error(request, "Access to the student directory is restricted in Guest Demo Mode to protect student privacy.")
         return redirect('dashboard')
     if not can_view_student_directory(request.user):
@@ -2541,6 +2648,12 @@ def direct_chat_view(request, enrollment_number):
             or request.content_type == 'application/json'
         )
 
+        if not is_friend:
+            if is_ajax:
+                return JsonResponse({'status': 'error', 'error': 'Direct messages can only be sent to confirmed friends.'}, status=403)
+            messages.error(request, "Direct messages can only be sent to confirmed friends.")
+            return redirect('profile', enrollment_number=friend.enrollment_number)
+
         if read_only:
             if is_ajax:
                 return JsonResponse({'status': 'error', 'error': 'This user account is inactive. Conversation is read-only.'}, status=403)
@@ -2648,8 +2761,9 @@ def direct_chat_view(request, enrollment_number):
         .filter(
             (Q(sender=request.user, recipient=friend) | Q(sender=friend, recipient=request.user))
         )
-        .order_by('created_at')[:100]
+        .order_by('-created_at')[:100]
     )
+    chat_messages.reverse()
 
     return render(request, 'accounts/friend_chat.html', {
         'friend': friend,
@@ -2661,6 +2775,7 @@ def direct_chat_view(request, enrollment_number):
 
 @login_required
 @verified_student_required
+@rate_limit(key_prefix='dm_report', limit=5, period_seconds=300)
 @require_POST
 def report_direct_chat_view(request, enrollment_number):
     """File a formal conduct report against a direct messaging partner.
@@ -2672,6 +2787,14 @@ def report_direct_chat_view(request, enrollment_number):
     if reported_user == request.user:
         messages.error(request, "You cannot file a report against yourself.")
         return redirect('dashboard')
+
+    if DirectMessageReport.objects.filter(
+        reporter=request.user,
+        reported_user=reported_user,
+        created_at__gte=timezone.now() - timedelta(minutes=10),
+    ).exists():
+        messages.warning(request, "A report against this student was already submitted recently. Please wait before submitting another.")
+        return redirect('direct_chat', enrollment_number=reported_user.enrollment_number)
 
     reason_category = request.POST.get('reason_category', '').strip()
     valid_categories = [c[0] for c in DirectMessageReport.CATEGORY_CHOICES]
@@ -3344,23 +3467,12 @@ def accept_friend_request(request, request_id):
         # 2. Match by sender User ID where request.user is receiver
         if not friend_request:
             friend_request = FriendRequest.objects.filter(sender_id=int_id, receiver=request.user).select_related('sender', 'receiver').first()
-        # 3. Match reciprocal/mutual where request.user is sender
-        if not friend_request:
-            friend_request = FriendRequest.objects.filter(id=int_id, sender=request.user).select_related('sender', 'receiver').first()
-        if not friend_request:
-            friend_request = FriendRequest.objects.filter(receiver_id=int_id, sender=request.user).select_related('sender', 'receiver').first()
 
-    # 4. Match by sender or receiver enrollment number (e.g. string '2024BCSE037')
+    # 3. Match by sender enrollment number (e.g. string '2024BCSE037') strictly where request.user is receiver
     if not friend_request:
         friend_request = FriendRequest.objects.filter(
             sender__enrollment_number__iexact=str(request_id),
             receiver=request.user,
-        ).select_related('sender', 'receiver').first()
-
-    if not friend_request:
-        friend_request = FriendRequest.objects.filter(
-            receiver__enrollment_number__iexact=str(request_id),
-            sender=request.user,
         ).select_related('sender', 'receiver').first()
 
     if not friend_request:
@@ -3494,8 +3606,11 @@ def acknowledge_announcement(request, announcement_id):
             'message': 'Announcement acknowledged.',
         })
 
-    next_url = request.POST.get('next') or request.META.get('HTTP_REFERER') or '/dashboard/'
-    return redirect(next_url)
+    from django.utils.http import url_has_allowed_host_and_scheme
+    raw_next = request.POST.get('next') or request.META.get('HTTP_REFERER') or ''
+    if raw_next and url_has_allowed_host_and_scheme(raw_next, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return redirect(raw_next)
+    return redirect('dashboard')
 
 
 @login_required
@@ -3503,7 +3618,7 @@ def announcement_list_view(request):
     """View all active announcements targeted to the current student or user."""
     from accounts.demo import is_guest_demo
     if is_guest_demo(request):
-        active_announcements = list(Announcement.objects.filter(is_active=True).order_by('-created_at'))
+        active_announcements = list(Announcement.objects.filter(is_active=True, target_type='ALL').order_by('-created_at'))
         seen_announcement_ids = set()
     else:
         active_announcements = Announcement.get_active_for_user(request.user)
@@ -3556,11 +3671,34 @@ def vapid_public_key_view(request):
     return JsonResponse({'publicKey': key, 'status': 'success'})
 
 
-@csrf_exempt
+def _is_valid_push_endpoint(endpoint: str) -> bool:
+    """Ensure Web Push endpoint is a safe public HTTPS URL (prevent SSRF & oversized endpoints)."""
+    if not endpoint or len(endpoint) > 1024:
+        return False
+    from urllib.parse import urlparse
+    import ipaddress
+    parsed = urlparse(endpoint)
+    if parsed.scheme.lower() != 'https' or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower().strip()
+    if host in ('localhost', '127.0.0.1', '::1', '0.0.0.0') or host.endswith('.local') or host.endswith('.internal'):
+        return False
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved or ip_obj.is_multicast:
+            return False
+    except ValueError:
+        pass
+    return True
+
+
 @login_required
 @require_POST
 def webpush_subscribe_view(request):
     """Store or update a browser Web Push subscription for background notifications."""
+    from accounts.demo import is_guest_demo
+    if is_guest_demo(request):
+        return JsonResponse({'status': 'error', 'message': 'Disabled in Guest Demo Mode.'}, status=403)
     import json
     try:
         data = json.loads(request.body)
@@ -3569,17 +3707,25 @@ def webpush_subscribe_view(request):
 
     endpoint = (data.get('endpoint') or '').strip()
     keys = data.get('keys') or {}
+    if not isinstance(keys, dict):
+        return JsonResponse({'status': 'error', 'message': 'Invalid keys payload.'}, status=400)
     p256dh = (keys.get('p256dh') or '').strip()
     auth = (keys.get('auth') or '').strip()
 
     if not endpoint or not p256dh or not auth:
         return JsonResponse({'status': 'error', 'message': 'Missing required subscription fields.'}, status=400)
+    if not _is_valid_push_endpoint(endpoint) or len(p256dh) > 255 or len(auth) > 255:
+        return JsonResponse({'status': 'error', 'message': 'Invalid or unsafe push subscription parameters.'}, status=400)
 
     user_agent = request.META.get('HTTP_USER_AGENT', '')[:250]
+    existing = WebPushSubscription.objects.filter(endpoint=endpoint).first()
+    if existing and existing.user_id != request.user.id:
+        return JsonResponse({'status': 'error', 'message': 'Subscription endpoint conflict.'}, status=403)
+
     WebPushSubscription.objects.update_or_create(
         endpoint=endpoint,
+        user=request.user,
         defaults={
-            'user': request.user,
             'p256dh': p256dh,
             'auth': auth,
             'user_agent': user_agent,
@@ -3588,11 +3734,13 @@ def webpush_subscribe_view(request):
     return JsonResponse({'status': 'success', 'message': 'Push subscription active.'})
 
 
-@csrf_exempt
 @login_required
 @require_POST
 def webpush_unsubscribe_view(request):
     """Remove a browser Web Push subscription."""
+    from accounts.demo import is_guest_demo
+    if is_guest_demo(request):
+        return JsonResponse({'status': 'error', 'message': 'Disabled in Guest Demo Mode.'}, status=403)
     import json
     try:
         data = json.loads(request.body)
@@ -3624,8 +3772,8 @@ def webpush_test_view(request):
         {
             'title': 'Campus Nexus Background Push Test',
             'body': 'Background Web Push from Campus Nexus server is working on this device.',
-            'url': '/accounts/settings/notifications/',
-            'tag': 'nexus-webpush-test',
+            'url': '/settings/notifications/',
+            'tag': f'nexus-webpush-test-{int(timezone.now().timestamp() * 1000)}',
             'category': 'system',
         },
     )

@@ -1,94 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 
-{% block title %}Operational Dashboard — Campus Nexus Operations
-<!-- Live Operations WebSocket Real-time Feed -->
-<script>
-(function() {
-    const proto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
-    const opsSocketUrl = proto + window.location.host + '/ws/operations/';
-    let opsSocket = null;
-    let reconnectDelay = 2000;
-
-    function connectOpsSocket() {
-        opsSocket = new WebSocket(opsSocketUrl);
-
-        opsSocket.onopen = function() {
-            reconnectDelay = 2000;
-            const badge = document.getElementById('live-ops-badge');
-            if (badge) {
-                badge.className = 'badge bg-success-subtle text-success border border-success-subtle ms-2 px-2';
-                badge.innerHTML = '<i class="bi bi-broadcast me-1"></i>Live Stream Active';
-            }
-        };
-
-        opsSocket.onmessage = function(e) {
-            try {
-                const msg = JSON.parse(e.data);
-                if (msg.type === 'telemetry_snapshot' || msg.type === 'telemetry_update') {
-                    const d = msg.data;
-                    if (d.db_latency_ms !== undefined) {
-                        const el = document.getElementById('telemetry-latency');
-                        if (el) el.textContent = d.db_latency_ms + ' ms';
-                    }
-                    if (d.server_time) {
-                        const el = document.getElementById('telemetry-server-time');
-                        if (el) el.textContent = d.server_time;
-                    }
-                    if (d.active_threads !== undefined) {
-                        const el = document.getElementById('telemetry-threads');
-                        if (el) el.textContent = d.active_threads;
-                    }
-                    if (d.requests_today !== undefined) {
-                        const el = document.getElementById('telemetry-requests-today');
-                        if (el) el.textContent = d.requests_today;
-                    }
-                } else if (msg.type === 'audit_event') {
-                    const tbody = document.getElementById('live-audit-trail-body');
-                    if (tbody) {
-                        const tr = document.createElement('tr');
-                        tr.style.backgroundColor = 'rgba(8, 183, 79, 0.15)';
-                        tr.style.transition = 'background-color 2.5s ease-out';
-                        tr.innerHTML = `
-                            <td class="text-white-50 nowrap">${msg.timestamp}</td>
-                            <td><span class="badge bg-secondary small">${msg.event_type}</span></td>
-                            <td class="fw-semibold text-success">${msg.actor || 'System'}</td>
-                            <td class="text-secondary text-truncate" style="max-width: 180px;" title="${msg.details}">${msg.details}</td>
-                        `;
-                        tbody.prepend(tr);
-                        setTimeout(function() { tr.style.backgroundColor = 'transparent'; }, 2500);
-                        if (tbody.children.length > 25) {
-                            tbody.lastElementChild.remove();
-                        }
-                    }
-                }
-            } catch (err) {
-                console.error('Ops live socket error:', err);
-            }
-        };
-
-        opsSocket.onclose = function() {
-            const badge = document.getElementById('live-ops-badge');
-            if (badge) {
-                badge.className = 'badge bg-warning-subtle text-warning border border-warning-subtle ms-2 px-2';
-                badge.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Reconnecting...';
-            }
-            setTimeout(connectOpsSocket, reconnectDelay);
-            reconnectDelay = Math.min(reconnectDelay * 1.5, 15000);
-        };
-    }
-
-    connectOpsSocket();
-
-    setInterval(function() {
-        if (opsSocket && opsSocket.readyState === WebSocket.OPEN) {
-            opsSocket.send(JSON.stringify({ action: 'refresh_telemetry' }));
-        }
-    }, 4000);
-})();
-</script>
-
-{% endblock %}
+{% block title %}Operational Dashboard — Campus Nexus Operations{% endblock %}
 
 {% block extra_head %}
 <!-- Chart.js for Administrative Graphical Representations -->
@@ -1801,6 +1714,111 @@
 {% endblock %}
 
 {% block extra_scripts %}
+<!-- Live Operations WebSocket Real-time Feed -->
+<script>
+(function() {
+    const proto = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+    const opsSocketUrl = proto + window.location.host + '/ws/operations/';
+    let opsSocket = null;
+    let reconnectDelay = 2000;
+
+    function connectOpsSocket() {
+        opsSocket = new WebSocket(opsSocketUrl);
+
+        opsSocket.onopen = function() {
+            reconnectDelay = 2000;
+            const badge = document.getElementById('live-ops-badge');
+            if (badge) {
+                badge.className = 'badge bg-success-subtle text-success border border-success-subtle ms-2 px-2';
+                badge.innerHTML = '<i class="bi bi-broadcast me-1"></i>Live Stream Active';
+            }
+        };
+
+        opsSocket.onmessage = function(e) {
+            try {
+                const msg = JSON.parse(e.data);
+                if (msg.type === 'telemetry_snapshot' || msg.type === 'telemetry_update') {
+                    const d = msg.data;
+                    if (d.db_latency_ms !== undefined) {
+                        const el = document.getElementById('telemetry-latency');
+                        if (el) el.textContent = d.db_latency_ms + ' ms';
+                    }
+                    if (d.server_time) {
+                        const el = document.getElementById('telemetry-server-time');
+                        if (el) el.textContent = d.server_time;
+                    }
+                    if (d.active_threads !== undefined) {
+                        const el = document.getElementById('telemetry-threads');
+                        if (el) el.textContent = d.active_threads;
+                    }
+                    if (d.requests_today !== undefined) {
+                        const el = document.getElementById('telemetry-requests-today');
+                        if (el) el.textContent = d.requests_today;
+                    }
+                } else if (msg.type === 'audit_event') {
+                    const tbody = document.getElementById('live-audit-trail-body');
+                    if (tbody) {
+                        const tr = document.createElement('tr');
+                        tr.style.backgroundColor = 'rgba(8, 183, 79, 0.15)';
+                        tr.style.transition = 'background-color 2.5s ease-out';
+
+                        const tdTime = document.createElement('td');
+                        tdTime.className = 'text-white-50 nowrap';
+                        tdTime.textContent = msg.timestamp || '';
+
+                        const tdType = document.createElement('td');
+                        const typeSpan = document.createElement('span');
+                        typeSpan.className = 'badge bg-secondary small';
+                        typeSpan.textContent = msg.event_type || '';
+                        tdType.appendChild(typeSpan);
+
+                        const tdActor = document.createElement('td');
+                        tdActor.className = 'fw-semibold text-success';
+                        tdActor.textContent = msg.actor || 'System';
+
+                        const tdDetails = document.createElement('td');
+                        tdDetails.className = 'text-secondary text-truncate';
+                        tdDetails.style.maxWidth = '180px';
+                        tdDetails.title = msg.details || '';
+                        tdDetails.textContent = msg.details || '';
+
+                        tr.appendChild(tdTime);
+                        tr.appendChild(tdType);
+                        tr.appendChild(tdActor);
+                        tr.appendChild(tdDetails);
+
+                        tbody.prepend(tr);
+                        setTimeout(function() { tr.style.backgroundColor = 'transparent'; }, 2500);
+                        if (tbody.children.length > 25) {
+                            tbody.lastElementChild.remove();
+                        }
+                    }
+                }
+            } catch (err) {
+                console.error('Ops live socket error:', err);
+            }
+        };
+
+        opsSocket.onclose = function() {
+            const badge = document.getElementById('live-ops-badge');
+            if (badge) {
+                badge.className = 'badge bg-warning-subtle text-warning border border-warning-subtle ms-2 px-2';
+                badge.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i>Reconnecting...';
+            }
+            setTimeout(connectOpsSocket, reconnectDelay);
+            reconnectDelay = Math.min(reconnectDelay * 1.5, 15000);
+        };
+    }
+
+    connectOpsSocket();
+
+    setInterval(function() {
+        if (opsSocket && opsSocket.readyState === WebSocket.OPEN) {
+            opsSocket.send(JSON.stringify({ action: 'refresh_telemetry' }));
+        }
+    }, 4000);
+})();
+</script>
 {{ chart_days_labels|json_script:"chart-days-labels" }}
 {{ chart_user_growth|json_script:"chart-user-growth" }}
 {{ chart_ride_creation|json_script:"chart-ride-creation" }}

@@ -44,7 +44,7 @@ def serialize_ride(ride: RideRequest, request_user: Optional[User] = None) -> Di
     # Use preloaded participants if available to prevent N+1 queries
     p_source = getattr(ride, 'confirmed_participants_list', None)
     if p_source is None:
-        p_source = ride.participants.filter(status='CONFIRMED').select_related('user')
+        p_source = ride.participants.filter(status='CONFIRMED').select_related('user').order_by('joined_at', 'id')
     for p in p_source:
         u = p.user
         can_see_id = not request_user or can_view_ride_identity(request_user, ride, u)
@@ -87,8 +87,9 @@ def serialize_ride_detail(ride: RideRequest, request_user: Optional[User] = None
     data = serialize_ride(ride, request_user=request_user)
     data["participant_count"] = len(data.get("participants", []))
 
-    # Add contact details for authorized participants
-    for p_info, p in zip(data["participants"], ride.participants.filter(status='CONFIRMED').select_related('user')):
+    # Add contact details for authorized participants using identical participant ordering
+    p_rows = ride.participants.filter(status='CONFIRMED').select_related('user').order_by('joined_at', 'id')
+    for p_info, p in zip(data["participants"], p_rows):
         u = p.user
         if request_user and can_view_ride_contact(request_user, ride, u):
             p_info["phone_number"] = u.phone_number

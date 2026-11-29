@@ -95,6 +95,14 @@ function Save-ActiveProfile([string]$profileKey, [PSCustomObject]$profileObj) {
     }
 }
 
+function Select-ConsoleLogMode {
+    param()
+    if (-not $env:CAMPUS_LOG_MODE) {
+        $env:CAMPUS_LOG_MODE = "standard"
+    }
+    Write-Host "[LOGS] Writing structured logs under logs/ (mode: $($env:CAMPUS_LOG_MODE))." -ForegroundColor DarkGray
+}
+
 function Show-Header {
     Clear-Host
     Write-Host "================================================================================" -ForegroundColor Cyan

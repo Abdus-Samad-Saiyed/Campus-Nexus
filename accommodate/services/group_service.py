@@ -25,6 +25,20 @@ from accommodate.models import (
 )
 
 
+def _validate_safe_url(raw_url: str, field_name: str = "URL") -> str:
+    """Validate optional web URL uses http/https/relative path and reject dangerous schemes."""
+    val = (raw_url or '').strip()
+    if not val:
+        return ''
+    if val.startswith('/') and not val.startswith('//'):
+        return val
+    from urllib.parse import urlparse
+    parsed = urlparse(val)
+    if parsed.scheme.lower() in ('http', 'https') and parsed.netloc:
+        return val
+    raise ValueError(f"Invalid {field_name}: must start with https:// or http://.")
+
+
 @transaction.atomic
 def create_group(
     creator: User,
@@ -77,7 +91,7 @@ def create_group(
         location_within_city=location_within_city.strip(),
         stay_location=stay_location,
         lodging_name=lodging_name.strip(),
-        maps_url=maps_url.strip(),
+        maps_url=_validate_safe_url(maps_url, 'maps_url'),
         description=description.strip(),
         initiated_by=creator,
         current_owner=creator,
@@ -122,19 +136,22 @@ def create_group(
     return group
 
 
+_UNSET = object()
+
+
 @transaction.atomic
 def update_group_details(
     group_id,
     actor: User,
-    title: Optional[str] = None,
-    destination_city: Optional[str] = None,
-    location_within_city: Optional[str] = None,
-    lodging_name: Optional[str] = None,
-    maps_url: Optional[str] = None,
-    description: Optional[str] = None,
-    estimated_cost_amount: Optional[Decimal] = None,
-    estimated_cost_basis: Optional[str] = None,
-    cost_note: Optional[str] = None,
+    title: Optional[str] = _UNSET,
+    destination_city: Optional[str] = _UNSET,
+    location_within_city: Optional[str] = _UNSET,
+    lodging_name: Optional[str] = _UNSET,
+    maps_url: Optional[str] = _UNSET,
+    description: Optional[str] = _UNSET,
+    estimated_cost_amount: Optional[Decimal] = _UNSET,
+    estimated_cost_basis: Optional[str] = _UNSET,
+    cost_note: Optional[str] = _UNSET,
 ) -> AccommodationGroup:
     """Update descriptive metadata of a group. Restricted to current owner."""
     group = AccommodationGroup.objects.select_for_update().get(id=group_id)
@@ -145,24 +162,38 @@ def update_group_details(
     if group.group_status != GroupStatus.ACTIVE:
         raise GroupStateError("Cannot modify an ended group.")
 
-    if title is not None:
-        group.title = title.strip()
-    if destination_city is not None:
-        group.destination_city = destination_city.strip()
-    if location_within_city is not None:
-        group.location_within_city = location_within_city.strip()
-    if lodging_name is not None:
-        group.lodging_name = lodging_name.strip()
-    if maps_url is not None:
-        group.maps_url = maps_url.strip()
-    if description is not None:
-        group.description = description.strip()
-    if estimated_cost_amount is not None:
+    if title is not _UNSET and title is not None:
+        cleaned_title = title.strip()
+        if not cleaned_title:
+            raise ValueError("Group title cannot be empty.")
+        group.title = cleaned_title
+    if destination_city is not _UNSET and destination_city is not None:
+        cleaned_city = destination_city.strip()
+        if not cleaned_city:
+            raise ValueError("Destination city cannot be empty.")
+        group.destination_city = cleaned_city
+    if location_within_city is not _UNSET and location_within_city is not None:
+        cleaned_loc = location_within_city.strip()
+        if not cleaned_loc:
+            raise ValueError("Location within city cannot be empty.")
+        group.location_within_city = cleaned_loc
+    if lodging_name is not _UNSET:
+        group.lodging_name = (lodging_name or '').strip()
+    if maps_url is not _UNSET:
+        group.maps_url = _validate_safe_url(maps_url, 'maps_url')
+    if description is not _UNSET:
+        group.description = (description or '').strip()
+    if estimated_cost_amount is not _UNSET:
         group.estimated_cost_amount = estimated_cost_amount
-    if estimated_cost_basis is not None:
-        group.estimated_cost_basis = estimated_cost_basis
-    if cost_note is not None:
-        group.cost_note = cost_note.strip()
+    if estimated_cost_basis is not _UNSET:
+        if estimated_cost_basis is None or estimated_cost_basis == '':
+            group.estimated_cost_basis = CostBasis.PER_PERSON_MONTH
+        elif estimated_cost_basis in CostBasis.values:
+            group.estimated_cost_basis = estimated_cost_basis
+        else:
+            raise ValueError(f"Invalid cost basis: {estimated_cost_basis}")
+    if cost_note is not _UNSET:
+        group.cost_note = (cost_note or '').strip()
 
     group.version += 1
     group.save()

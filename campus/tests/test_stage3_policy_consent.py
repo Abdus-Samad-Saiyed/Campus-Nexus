@@ -421,7 +421,7 @@ class Stage2And3ScopedConsentAndApprovalTests(TestCase):
             reverse("api_ride_approve_request", kwargs={"ride_id": self.ride.id, "request_id": req_id}),
             HTTP_AUTHORIZATION=f"Bearer {other_token}",
         )
-        self.assertEqual(resp_unauth.status_code, 404)
+        self.assertEqual(resp_unauth.status_code, 403)
 
         # 3. Host approves
         resp_approve = self.client.post(

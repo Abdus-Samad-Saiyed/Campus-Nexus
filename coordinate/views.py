@@ -60,6 +60,7 @@ from .services import (
     leave_ride_service,
     promote_waitlist_passenger,
     request_to_join_ride,
+    user_has_overlapping_ride,
 )
 
 
@@ -161,6 +162,8 @@ def _user_can_waitlist(
         return False
     if is_participant if is_participant is not None else RideParticipant.objects.filter(ride=ride, user=user).exists():
         return False
+    if RideJoinRequest.objects.filter(ride=ride, user=user, status='PENDING').exists():
+        return False
     if is_waitlisted if is_waitlisted is not None else RideWaitlist.objects.filter(ride=ride, user=user).exists():
         return False
     if has_overlapping_ride if has_overlapping_ride is not None else _user_has_overlapping_ride(user, ride.departure_time, exclude_ride_id=ride.id):
@@ -218,15 +221,15 @@ def coordinate_landing(request):
     active_rides_count = 0
     upcoming_rides = []
     try:
-        from coordinate.models import RideRequest, RideStatus
+        from coordinate.models import RideRequest
         active_rides_count = RideRequest.objects.filter(
             departure_time__gte=now,
-            status__in=[RideStatus.SCHEDULED, RideStatus.FULL]
+            status__in=['OPEN', 'FULL']
         ).count()
         upcoming_rides = list(
             RideRequest.objects.filter(
                 departure_time__gte=now,
-                status=RideStatus.SCHEDULED
+                status='OPEN'
             )
             .select_related('creator')
             .order_by('departure_time')[:3]
@@ -256,7 +259,7 @@ def ride_list(request):
     time_from_str = request.GET.get('time_from', '') or request.GET.get('time', '')
     time_to_str = request.GET.get('time_to', '')
 
-    today = timezone.now().date()
+    today = timezone.localdate()
     chosen_date = _parse_date(date_from_str)
     date_to = _parse_date(date_to_str)
     time_from = _parse_time(time_from_str)
@@ -265,6 +268,8 @@ def ride_list(request):
     current_tz = timezone.get_current_timezone()
 
     # Determine date range boundaries
+    has_explicit_date_bounds = bool(chosen_date or date_to)
+    has_time_only_filter = bool((time_from or time_to) and not has_explicit_date_bounds)
     has_date_filter = bool(chosen_date or date_to or time_from or time_to)
     is_custom_range = bool(chosen_date and date_to and date_to != chosen_date)
 
@@ -300,14 +305,14 @@ def ride_list(request):
         .annotate(participants_total=Count('participants', filter=Q(participants__status='CONFIRMED')))
     )
 
-    if has_date_filter:
+    if has_explicit_date_bounds:
         start_dt = timezone.make_aware(datetime.datetime.combine(start_date, start_time_val), current_tz)
         rides_qs = rides_qs.filter(departure_time__gte=start_dt)
         if end_date:
             end_dt = timezone.make_aware(datetime.datetime.combine(end_date, end_time_val), current_tz)
             rides_qs = rides_qs.filter(departure_time__lte=end_dt)
     else:
-        # Default: all future rides, un-clamped by default
+        # Default / time-only filter: all future rides
         rides_qs = rides_qs.filter(departure_time__gte=timezone.now())
 
     if selected_route:
@@ -321,6 +326,14 @@ def ride_list(request):
     if queue_only in ['1', 'true', 'True']:
         rides_qs = rides_qs.filter(status='FULL')
 
+    from accounts.demo import is_guest_demo
+    guest_mode = is_guest_demo(request)
+
+    if guest_mode:
+        rides_qs = rides_qs.filter(visibility__in=['MIXED', 'BOYS', 'GIRLS'])
+        if order_by_param == 'rating_desc':
+            order_by_param = 'time_asc'
+
     # Ordering
     if order_by_param == 'time_desc':
         rides_qs = rides_qs.order_by('-departure_time', '-participants_total')
@@ -333,8 +346,11 @@ def ride_list(request):
     else:  # time_asc default
         rides_qs = rides_qs.order_by('departure_time', '-participants_total')
 
-    from accounts.demo import is_guest_demo
-    guest_mode = is_guest_demo(request)
+    if has_time_only_filter:
+        rides_qs = [
+            r for r in rides_qs
+            if start_time_val <= timezone.localtime(r.departure_time, current_tz).time() <= end_time_val
+        ]
 
     if guest_mode:
         # Exclude FRIENDS-only rides from guest view
@@ -764,6 +780,7 @@ def create_ride(request):
                             user=target_creator,
                             status=ParticipantStatus.CONFIRMED,
                         )
+                        ride.sync_status()
                     messages.success(request, 'Demo ride created! Stored in the ephemeral third database and visible only to your session.')
                     return redirect('ride_list')
                 except Exception as exc:
@@ -838,8 +855,9 @@ def join_ride(request, ride_id):
         if request.htmx:
             return HttpResponse('<div class="alert alert-warning py-1 px-2 small mb-0"><i class="bi bi-shield-lock me-1"></i>Guest Demo Mode: Joining rides is disabled.</div>')
         return redirect('ride_list')
-    disclose_identity = request.POST.get('disclose_identity', 'true').lower() in ('1', 'true', 'on')
-    share_contact = request.POST.get('share_contact', 'true').lower() in ('1', 'true', 'on')
+    default_consent = 'false' if 'csrfmiddlewaretoken' in request.POST else 'true'
+    disclose_identity = request.POST.get('disclose_identity', default_consent).lower() in ('1', 'true', 'on')
+    share_contact = request.POST.get('share_contact', default_consent).lower() in ('1', 'true', 'on')
 
     if not share_contact or not disclose_identity:
         messages.error(request, 'Consenting to disclose identity and share contact details with confirmed co-passengers is mandatory to join a ride.')
@@ -936,11 +954,14 @@ def cancel_join_request(request, ride_id):
             'joined': False,
             'has_pending': False,
             'has_active_ride': _user_has_active_ride(request.user),
+            'has_overlap': _user_has_overlapping_ride(request.user, ride.departure_time, exclude_ride_id=ride.id),
         })
 
+    from django.utils.http import url_has_allowed_host_and_scheme
     next_url = request.POST.get('next') or request.META.get('HTTP_REFERER')
-    if next_url and ('my_rides' in next_url or 'detail' in next_url or 'rides' in next_url):
-        return redirect(next_url)
+    if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        if 'my_rides' in next_url or 'detail' in next_url or 'rides' in next_url:
+            return redirect(next_url)
     return redirect('ride_list')
 
 
@@ -1014,6 +1035,20 @@ def reschedule_ride(request, ride_id):
     if new_dep_time > now + datetime.timedelta(days=365):
         messages.error(request, 'Cannot schedule more than 1 year in advance.')
         return redirect('ride_detail', ride_id=ride_id)
+
+    confirmed_participants = list(
+        RideParticipant.objects.filter(ride=ride).select_related('user')
+    )
+    for participant in confirmed_participants:
+        if user_has_overlapping_ride(participant.user, new_dep_time, exclude_ride_id=ride.id):
+            if participant.user_id == request.user.id:
+                messages.error(request, 'You already have another confirmed ride within 2 hours of that departure time.')
+            else:
+                messages.error(
+                    request,
+                    f"Cannot reschedule to this time: co-rider {participant.user.enrollment_number} has another confirmed ride within 2 hours.",
+                )
+            return redirect('ride_detail', ride_id=ride_id)
 
     ride.departure_time = new_dep_time
     ride.save(update_fields=['departure_time'])
@@ -1208,12 +1243,15 @@ def ride_detail(request, ride_id):
     for p in participants:
         p.can_view_contact = can_view_ride_contact(request.user, ride, p.user)
 
-    waitlist_entries = (
-        RideWaitlist.objects
-        .filter(ride=ride)
-        .select_related('user')
-        .order_by('joined_at')
-    )
+    if is_creator or request.user.is_staff or request.user.is_superuser:
+        waitlist_entries = (
+            RideWaitlist.objects
+            .filter(ride=ride)
+            .select_related('user')
+            .order_by('joined_at')
+        )
+    else:
+        waitlist_entries = RideWaitlist.objects.none()
 
     pending_join_requests = (
         ride.join_requests
@@ -1358,8 +1396,10 @@ def complete_ride(request, ride_id):
 
         ride.status = 'COMPLETED'
         ride.save(update_fields=['status'])
-        # Bulk cancel lingering pending and waitlisted rows
+        # Bulk cancel lingering pending requests, waitlists, and participant rows
         now = timezone.now()
+        RideJoinRequest.objects.filter(ride=ride, status='PENDING').update(status='CANCELLED', reviewed_at=now)
+        RideWaitlist.objects.filter(ride=ride).delete()
         RideParticipant.all_rows.filter(
             ride=ride, status__in=[ParticipantStatus.PENDING, ParticipantStatus.WAITLISTED]
         ).update(status=ParticipantStatus.CANCELLED, is_revoked=True, revoked_at=now)
@@ -1473,34 +1513,46 @@ def review_user(request, ride_id, user_id):
     if request.method == 'POST':
         form = RideReviewForm(request.POST)
         if form.is_valid():
-            review = form.save(commit=False)
-            review.ride = ride
-            review.reviewer = request.user
-            review.reviewed_user = reviewed_user
-            review.save()
+            try:
+                with transaction.atomic():
+                    User.objects.select_for_update().filter(id=reviewed_user.id).first()
+                    if RideReview.objects.filter(
+                        ride=ride, reviewer=request.user, reviewed_user=reviewed_user
+                    ).exists():
+                        messages.info(request, 'You have already reviewed this participant.')
+                        return redirect('ride_detail', ride_id=ride_id)
 
-            update_fields = []
-            if review.grievance == 'LATE' or review.punctuality_rating <= 2:
-                reviewed_user.late_count = F('late_count') + 1
-                reviewed_user.on_time_count = Case(
-                    When(on_time_count__gt=0, then=F('on_time_count') - 1),
-                    default=0,
-                )
-                update_fields.extend(['late_count', 'on_time_count'])
-            elif review.grievance == 'NO_SHOW':
-                reviewed_user.no_show_count = F('no_show_count') + 1
-                reviewed_user.on_time_count = Case(
-                    When(on_time_count__gt=0, then=F('on_time_count') - 1),
-                    default=0,
-                )
-                update_fields.extend(['no_show_count', 'on_time_count'])
+                    review = form.save(commit=False)
+                    review.ride = ride
+                    review.reviewer = request.user
+                    review.reviewed_user = reviewed_user
+                    review.save()
 
-            if review.grievance in ['RUDE', 'SAFETY', 'CUSTOM'] or review.rating <= 2:
-                reviewed_user.behavior_reports = F('behavior_reports') + 1
-                update_fields.append('behavior_reports')
+                    update_fields = []
+                    if review.grievance == 'NO_SHOW':
+                        reviewed_user.no_show_count = F('no_show_count') + 1
+                        reviewed_user.on_time_count = Case(
+                            When(on_time_count__gt=0, then=F('on_time_count') - 1),
+                            default=0,
+                        )
+                        update_fields.extend(['no_show_count', 'on_time_count'])
+                    elif review.grievance == 'LATE' or review.punctuality_rating <= 2:
+                        reviewed_user.late_count = F('late_count') + 1
+                        reviewed_user.on_time_count = Case(
+                            When(on_time_count__gt=0, then=F('on_time_count') - 1),
+                            default=0,
+                        )
+                        update_fields.extend(['late_count', 'on_time_count'])
 
-            if update_fields:
-                reviewed_user.save(update_fields=update_fields)
+                    if review.grievance in ['RUDE', 'SAFETY', 'CUSTOM'] or review.rating <= 2:
+                        reviewed_user.behavior_reports = F('behavior_reports') + 1
+                        update_fields.append('behavior_reports')
+
+                    if update_fields:
+                        reviewed_user.save(update_fields=update_fields)
+            except IntegrityError:
+                messages.info(request, 'You have already reviewed this participant.')
+                return redirect('ride_detail', ride_id=ride_id)
 
             messages.success(request, 'Review submitted successfully.')
             return redirect('ride_detail', ride_id=ride_id)
