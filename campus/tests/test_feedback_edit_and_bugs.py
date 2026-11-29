@@ -247,6 +247,10 @@ class RoutingPushAndDiscoveryTests(TestCase):
         self.assertIn("/demo/", rb)
         self.assertIn("Allow: /api/v1/auth/login/", rb)
 
+        al = self.client.get("/.well-known/assetlinks.json")
+        self.assertEqual(al.status_code, 200)
+        self.assertEqual(al.json(), [])
+
         demo_res = self.client.get("/demo/?next=/accommodate/")
         self.assertEqual(demo_res.status_code, 302)
         self.assertEqual(demo_res["Location"], "/accommodate/")

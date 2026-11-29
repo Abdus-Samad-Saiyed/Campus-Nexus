@@ -211,3 +211,14 @@ def ard_json(request):
         ]
     }
     return JsonResponse(manifest, json_dumps_params={"indent": 2})
+
+
+def assetlinks_json(request):
+    """Serve Android Digital Asset Links manifest at /.well-known/assetlinks.json.
+
+    Browsers, Android WebAPK installers, and Google crawlers query this path to check
+    domain-to-Android-app verification. Returning HTTP 200 with a JSON list prevents
+    spurious 404 warnings while remaining configurable via settings.ANDROID_ASSET_LINKS.
+    """
+    links = getattr(settings, "ANDROID_ASSET_LINKS", [])
+    return JsonResponse(links, safe=False, json_dumps_params={"indent": 2})

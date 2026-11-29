@@ -69,7 +69,7 @@ from campus.views import (
     log_theme_event,
 )
 from campus.learn_more import learn_more_view
-from campus.agentic import robots_txt, sitemap_xml, llms_txt, ard_json
+from campus.agentic import robots_txt, sitemap_xml, llms_txt, ard_json, assetlinks_json
 
 # Enforce platform 2FA and single-session on Django admin
 admin.site.login = custom_login_view
@@ -249,6 +249,7 @@ urlpatterns = [
     path('sitemap.xml', sitemap_xml, name='sitemap_xml'),
     path('llms.txt', llms_txt, name='llms_txt'),
     path('.well-known/ard.json', ard_json, name='ard_json'),
+    path('.well-known/assetlinks.json', assetlinks_json, name='assetlinks_json'),
 
     # System Health Check, PWA Manifest & Root Favicon
     re_path(r'^api/telemetry/theme-event(?:/.*)?$', log_theme_event, name='log_theme_event'),
