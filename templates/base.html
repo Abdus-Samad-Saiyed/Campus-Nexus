@@ -1597,13 +1597,15 @@
                         </a>
                     </li>
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle d-inline-flex align-items-center gap-1 {% if request.resolver_match.url_name == 'about' or request.resolver_match.url_name == 'contributors' or request.resolver_match.url_name == 'contact' %}active fw-semibold{% endif %}" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <a class="nav-link dropdown-toggle d-inline-flex align-items-center gap-1 {% if request.resolver_match.url_name == 'about' or request.resolver_match.url_name == 'contributors' or request.resolver_match.url_name == 'contact' or request.resolver_match.url_name == 'learn_more' or request.resolver_match.url_name == 'learn_more_default' %}active fw-semibold{% endif %}" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="bi bi-compass me-1"></i> Explore
                         </a>
                         <ul class="dropdown-menu shadow">
                             <li><a class="dropdown-item py-2" href="{% url 'contributors' %}"><i class="bi bi-people me-2 green-accent"></i>Contributors</a></li>
                             <li><a class="dropdown-item py-2" href="{% url 'about' %}"><i class="bi bi-info-circle me-2 text-secondary"></i>About Nexus</a></li>
                             <li><a class="dropdown-item py-2" href="{% url 'contact' %}"><i class="bi bi-envelope me-2 green-accent"></i>Contact Desk</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item py-2" href="{% url 'learn_more' topic='passkeys' %}"><i class="bi bi-shield-check me-2 green-accent"></i>Help &amp; Security</a></li>
                         </ul>
                     </li>
                 </ul>
@@ -2111,6 +2113,7 @@
                     <a href="{% url 'about' %}" class="text-secondary text-decoration-none">About Nexus</a>
                     <a href="{% url 'contact' %}" class="text-secondary text-decoration-none">Contact Us</a>
                     <a href="{% url 'contributors' %}" class="text-secondary text-decoration-none">Contributors</a>
+                    <a href="{% url 'learn_more' topic='passkeys' %}" class="text-secondary text-decoration-none">Help &amp; Security</a>
                     <a href="{% url 'feedback_submit' %}?type=GENERAL" class="text-secondary text-decoration-none">Submit Feedback</a>
                     <a href="{% url 'report_bug' %}" class="text-danger text-decoration-none">Report a Bug</a>
                     <a href="https://github.com/Abdus-Samad-Saiyed/Campus-Nexus" target="_blank" class="text-secondary text-decoration-none">
