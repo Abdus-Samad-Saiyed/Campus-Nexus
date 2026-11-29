@@ -3,6 +3,23 @@
 
 {% block title %}Campus Nexus — Coordinate (Ride Sharing){% endblock %}
 
+{% block meta_description %}<meta name="description" content="Coordinate is NIT Srinagar's verified ride-sharing platform. Book or offer cab shares to Srinagar Airport, Railway Station, or the city with trusted NIT peers. Free, safe, and student-only.">{% endblock %}
+{% block og_title %}Coordinate — Verified Ride Sharing for NIT Srinagar Students{% endblock %}
+{% block og_description %}Book or offer verified cab shares to Srinagar Airport, Railway Station, and the city exclusively with fellow NIT Srinagar students. Coordinate reduces costs, improves safety, and ensures trusted travel companions.{% endblock %}
+
+{% block extra_head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "Campus Nexus", "item": "{{ canonical_site_url }}/"},
+    {"@type": "ListItem", "position": 2, "name": "Coordinate — Ride Sharing", "item": "{{ canonical_site_url }}/coordinate/"}
+  ]
+}
+</script>
+{% endblock %}
+
 {% block content %}
 <div class="container py-4 py-md-5">
     <!-- Hero Banner -->

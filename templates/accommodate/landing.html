@@ -3,6 +3,23 @@
 
 {% block title %}Campus Nexus — Accommodate (Internship & Stay Groups){% endblock %}
 
+{% block meta_description %}<meta name="description" content="Accommodate helps NIT Srinagar students find verified flatmates and PG co-stay groups for outstation internships and research stays — without brokers, without strangers. Student-only, peer-verified.">{% endblock %}
+{% block og_title %}Accommodate — Verified Flatmate & Internship Stay Groups for NIT Students{% endblock %}
+{% block og_description %}Create or join trusted flatmate and PG co-stay groups for outstation corporate internships and student relocation. Peer-verified, broker-free, and exclusive to NIT Srinagar students.{% endblock %}
+
+{% block extra_head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "Campus Nexus", "item": "{{ canonical_site_url }}/"},
+    {"@type": "ListItem", "position": 2, "name": "Accommodate — Stay Groups", "item": "{{ canonical_site_url }}/accommodate/"}
+  ]
+}
+</script>
+{% endblock %}
+
 {% block content %}
 <div class="container py-4 py-md-5">
     <!-- Hero Banner -->

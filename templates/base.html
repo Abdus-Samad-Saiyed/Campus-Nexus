@@ -7,13 +7,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     {% block meta_robots %}{% endblock %}
     {% block meta_description %}<meta name="description" content="Campus Nexus is the centralized digital mobility and services platform for NIT Srinagar students. Coordinate verified carpools, internship stay groups, peer communication, and identity.">{% endblock %}
-    <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
+    <link rel="canonical" href="{{ canonical_site_url }}{{ request.path }}">
     <meta property="og:site_name" content="Campus Nexus">
     <meta property="og:type" content="website">
     <meta property="og:title" content="{% block og_title %}Campus Nexus — Centralized Student Digital Services{% endblock %}">
     <meta property="og:description" content="{% block og_description %}Centralized digital mobility, ride sharing (Coordinate), and internship stay groups (Accommodate) for NIT Srinagar students. Explore in Guest Demo at /demo/.{% endblock %}">
-    <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}">
-    <meta name="twitter:card" content="summary">
+    <meta property="og:url" content="{{ canonical_site_url }}{{ request.path }}">
+    <meta property="og:image" content="{% block og_image %}{{ canonical_site_url }}/static/img/pwa/icon-512x512.png{% endblock %}">
+    <meta property="og:image:alt" content="Campus Nexus — Student Digital Services Platform">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="{% block twitter_image %}{{ canonical_site_url }}/static/img/pwa/icon-512x512.png{% endblock %}">
+    <meta name="twitter:site" content="@campusnexusnit">
     <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
     <link rel="alternate" type="text/plain" title="LLMs &amp; Chatbot Guide" href="/llms.txt">
     <meta http-equiv="x-dns-prefetch-control" content="on">

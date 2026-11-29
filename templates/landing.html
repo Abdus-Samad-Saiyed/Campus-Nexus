@@ -3,18 +3,22 @@
 
 {% block title %}{% if user.is_authenticated %}Dashboard &amp; Campus Nexus — Central Platform{% else %}Campus Nexus — The Central Platform for NIT Srinagar Students{% endif %}{% endblock %}
 
+{% block meta_description %}<meta name="description" content="Campus Nexus is NIT Srinagar's official student digital services hub: verified ride-sharing with Coordinate, internship flatmate groups with Accommodate, peer messaging, passkey login, and campus identity — all in one platform.">{% endblock %}
+{% block og_title %}{% if user.is_authenticated %}Campus Nexus Dashboard{% else %}Campus Nexus — NIT Srinagar's Student Digital Services Hub{% endif %}{% endblock %}
+{% block og_description %}Verified carpools, internship co-stay groups, campus identity, and peer messaging for NIT Srinagar students. Explore the platform in Guest Demo mode — no sign-in required.{% endblock %}
+
 {% block extra_head %}
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "WebSite",
   "name": "Campus Nexus",
-  "url": "{{ request.scheme }}://{{ request.get_host }}/",
+  "url": "{{ canonical_site_url }}/",
   "description": "Centralized digital mobility and campus services platform for NIT Srinagar students: Coordinate ride sharing, Accommodate internship stay groups, and verified student identity. Crawlers and chatbots can explore the live layout without credentials via /demo/ or read /llms.txt.",
   "potentialAction": {
     "@type": "ViewAction",
     "name": "Explore in Guest Demo Mode",
-    "target": "{{ request.scheme }}://{{ request.get_host }}/demo/"
+    "target": "{{ canonical_site_url }}/demo/"
   }
 }
 </script>

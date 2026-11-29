@@ -3,6 +3,23 @@
 
 {% block title %}About Campus Nexus — The Vision, Mission & Modular Campus Ecosystem{% endblock %}
 
+{% block meta_description %}<meta name="description" content="Campus Nexus is NIT Srinagar's student-built digital ecosystem: privacy-preserving, modular, and designed for life on campus. Learn about our mission, the team, and the technology behind Coordinate and Accommodate.">{% endblock %}
+{% block og_title %}About Campus Nexus — Vision, Mission & Campus Ecosystem{% endblock %}
+{% block og_description %}Campus Nexus is a student-built, privacy-preserving digital services platform for NIT Srinagar. Discover how Coordinate, Accommodate, and verified identity power campus life.{% endblock %}
+
+{% block extra_head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "Campus Nexus", "item": "{{ canonical_site_url }}/"},
+    {"@type": "ListItem", "position": 2, "name": "About", "item": "{{ canonical_site_url }}/about/"}
+  ]
+}
+</script>
+{% endblock %}
+
 {% block content %}
 <div class="container py-5">
     <!-- Hero Section -->

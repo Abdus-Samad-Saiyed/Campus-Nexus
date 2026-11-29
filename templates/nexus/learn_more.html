@@ -3,6 +3,44 @@
 
 {% block title %}{{ topic.title }} — Campus Nexus Knowledge Base{% endblock %}
 
+{% block meta_description %}<meta name="description" content="{{ topic.simple_summary }}">{% endblock %}
+{% block og_title %}{{ topic.title }} — Campus Nexus{% endblock %}
+{% block og_description %}{{ topic.simple_summary }}{% endblock %}
+
+{% block extra_head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {"@type": "ListItem", "position": 1, "name": "Campus Nexus", "item": "{{ canonical_site_url }}/"},
+    {"@type": "ListItem", "position": 2, "name": "Help & Security", "item": "{{ canonical_site_url }}/learn-more/passkeys/"},
+    {"@type": "ListItem", "position": 3, "name": "{{ topic.title }}", "item": "{{ canonical_site_url }}/learn-more/{{ topic.slug }}/"}
+  ]
+}
+</script>
+{% if topic.faq %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {% for item in topic.faq %}
+    {
+      "@type": "Question",
+      "name": "{{ item.q }}",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "{{ item.a }}"
+      }
+    }{% if not forloop.last %},{% endif %}
+    {% endfor %}
+  ]
+}
+</script>
+{% endif %}
+{% endblock %}
+
 {% block content %}
 <div class="container py-4 py-lg-5" style="max-width: 1080px;">
     <!-- Breadcrumb Header -->

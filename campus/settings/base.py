@@ -44,6 +44,13 @@ environ.Env.read_env(BASE_DIR / '.env')
 
 SECRET_KEY = env.str('DJANGO_SECRET_KEY')
 
+# --- Canonical Site URL ------------------------------------------------------
+# Always use this for sitemaps, OG tags, JSON-LD, and canonical link tags.
+CANONICAL_SITE_URL = "https://dev.campus-nexus.online"
+
+# Owner notification email (used for Googlebot crawl alerts and admin emails)
+SITE_OWNER_EMAIL = "asaiyed_2024bcse065@nitsri.ac.in"
+
 DEBUG = env.bool('DJANGO_DEBUG')
 
 ALLOWED_HOSTS = env.list('DJANGO_ALLOWED_HOSTS')
@@ -89,6 +96,7 @@ MIDDLEWARE = [
     'accounts.middleware.SingleSessionMiddleware',
     'accounts.middleware.IdleSessionTimeoutMiddleware',
     'accounts.middleware.ClientIdentityLoggingMiddleware',
+    'campus.middleware.GooglebotNotifyMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'django_htmx.middleware.HtmxMiddleware',
     'campus.telemetry.TrafficTelemetryMiddleware',
@@ -117,6 +125,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'accounts.context_processors.early_launch_context',
+                'campus.context_processors.site_meta',
             ],
         },
     },

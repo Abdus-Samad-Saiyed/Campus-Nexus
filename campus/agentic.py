@@ -1,5 +1,9 @@
 from django.http import HttpResponse, JsonResponse
+from django.conf import settings
 from campus.learn_more import LEARN_MORE_TOPICS
+
+# Today's date for sitemap <lastmod> (updated at deploy time via settings)
+_SITEMAP_LASTMOD = "2026-11-29"
 
 
 def _base_url(request) -> str:
@@ -14,8 +18,13 @@ def _base_url(request) -> str:
     return f"{scheme}://{host}"
 
 
+def _canonical_base() -> str:
+    """Return the pinned canonical base URL from settings (for sitemaps, robots, etc.)."""
+    return getattr(settings, "CANONICAL_SITE_URL", "https://dev.campus-nexus.online")
+
+
 def robots_txt(request):
-    base = _base_url(request)
+    base = _canonical_base()
     lines = [
         "# Web Crawlers & AI Agents:",
         f"# To explore the full interactive site layout safely without credentials, visit {base}/demo/ (ephemeral Guest Demo sandbox).",
@@ -44,10 +53,9 @@ def robots_txt(request):
 
 
 def sitemap_xml(request):
-    base = _base_url(request)
+    base = _canonical_base()
     static_paths = [
         ("/", "1.0", "daily"),
-        ("/demo/", "0.9", "weekly"),
         ("/about/", "0.8", "monthly"),
         ("/services/", "0.8", "weekly"),
         ("/coordinate/", "0.9", "daily"),
@@ -65,6 +73,7 @@ def sitemap_xml(request):
         url_entries.append(
             f"  <url>\n"
             f"    <loc>{base}{path}</loc>\n"
+            f"    <lastmod>{_SITEMAP_LASTMOD}</lastmod>\n"
             f"    <changefreq>{changefreq}</changefreq>\n"
             f"    <priority>{priority}</priority>\n"
             f"  </url>"
