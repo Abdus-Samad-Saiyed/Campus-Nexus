@@ -3,9 +3,9 @@
 
 {% block title %}{% if user.is_authenticated %}Dashboard &amp; Campus Nexus — Central Platform{% else %}Campus Nexus — The Central Platform for NIT Srinagar Students{% endif %}{% endblock %}
 
-{% block meta_description %}<meta name="description" content="Campus Nexus is NIT Srinagar's official student digital services hub: verified ride-sharing with Coordinate, internship flatmate groups with Accommodate, peer messaging, passkey login, and campus identity — all in one platform.">{% endblock %}
+{% block meta_description %}<meta name="description" content="NIT Srinagar's student platform for verified carpools (Coordinate), internship stay groups (Accommodate), peer chat, and passkeys.">{% endblock %}
 {% block og_title %}{% if user.is_authenticated %}Campus Nexus Dashboard{% else %}Campus Nexus — NIT Srinagar's Student Digital Services Hub{% endif %}{% endblock %}
-{% block og_description %}Verified carpools, internship co-stay groups, campus identity, and peer messaging for NIT Srinagar students. Explore the platform in Guest Demo mode — no sign-in required.{% endblock %}
+{% block og_description %}NIT Srinagar's student platform for verified carpools (Coordinate), internship stay groups (Accommodate), peer chat, and passkeys.{% endblock %}
 
 {% block extra_head %}
 <script type="application/ld+json">
@@ -353,14 +353,14 @@ body.light-theme #firstLoginAnnouncementBanner {
             {% if feed_announcements %}
                 <!-- Priority Campus Announcements Feed -->
                 <div class="glass p-3 p-md-4 mb-4 border-success-subtle glass-glow position-relative" style="background: var(--glass-bg, rgba(12, 20, 15, 0.75)); border: 1.5px solid var(--glass-border, rgba(8, 183, 79, 0.3)); box-shadow: 0 0 24px var(--green-glow, rgba(8, 183, 79, 0.12));">
-                    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="feature-icon" style="width: 36px; height: 36px; font-size: 1.1rem; background: var(--green-dim, rgba(8, 183, 79, 0.2)); color: var(--green, #08B74F);">
+                    <div class="d-flex align-items-start align-items-sm-center justify-content-between mb-3 flex-wrap gap-2">
+                        <div class="d-flex align-items-start align-items-sm-center gap-2 min-w-0 flex-grow-1">
+                            <span class="feature-icon flex-shrink-0" style="width: 36px; height: 36px; font-size: 1.1rem; background: var(--green-dim, rgba(8, 183, 79, 0.2)); color: var(--green, #08B74F);">
                                 <i class="bi bi-megaphone-fill"></i>
                             </span>
-                            <div>
-                                <h6 class="fw-bold mb-0 text-white">Priority Campus Announcements</h6>
-                                <span class="text-secondary" style="font-size: 0.78rem;">Notices targeted to your academic profile &amp; status</span>
+                            <div class="min-w-0 flex-grow-1">
+                                <h6 class="fw-bold mb-0.5 text-white">Priority Campus Announcements</h6>
+                                <p class="text-secondary mb-0" style="font-size: 0.78rem; line-height: 1.4; overflow-wrap: anywhere;">Notices targeted to your academic profile &amp; status</p>
                             </div>
                         </div>
                         <div class="d-flex align-items-center gap-2">
@@ -406,8 +406,8 @@ body.light-theme #firstLoginAnnouncementBanner {
 
                                 <h6 class="fw-bold text-white mb-2 fs-6" style="overflow-wrap: anywhere; word-break: break-word;">{{ ann.title }}</h6>
 
-                                <div class="text-secondary small mb-3" style="line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;">
-                                    {{ ann.content|striptags }}
+                                <div class="text-secondary small mb-3" style="line-height: 1.55; overflow-wrap: anywhere; word-break: break-word;">
+                                    {{ ann.content|striptags|truncatewords:28 }}
                                 </div>
 
                                 <div class="d-flex flex-wrap justify-content-between align-items-center pt-2 border-top border-secondary border-opacity-15 small text-secondary gap-2">

@@ -3,7 +3,7 @@ from django.conf import settings
 from campus.learn_more import LEARN_MORE_TOPICS
 
 # Today's date for sitemap <lastmod> (updated at deploy time via settings)
-_SITEMAP_LASTMOD = "2026-11-29"
+_SITEMAP_LASTMOD = "2026-12-01"
 
 
 def _base_url(request) -> str:
@@ -222,3 +222,9 @@ def assetlinks_json(request):
     """
     links = getattr(settings, "ANDROID_ASSET_LINKS", [])
     return JsonResponse(links, safe=False, json_dumps_params={"indent": 2})
+
+
+def indexnow_key_txt(request):
+    """Serve the IndexNow verification key file for Bing / IndexNow instant indexing."""
+    key = getattr(settings, "INDEXNOW_KEY", "")
+    return HttpResponse(key, content_type="text/plain; charset=utf-8")

@@ -116,7 +116,7 @@ class OperationsConsumer(AsyncWebsocketConsumer):
             "python_version": platform.python_version(),
             "requests_today": traffic.get("requests_today", 0),
             "avg_daily_requests": traffic.get("avg_daily_requests", 0),
-            "signins_today": traffic.get("signins_today", 0),
+            "signins_today": traffic.get("users_signin_today", 0),
             "peak_rps": traffic.get("peak_rps", 0),
             "uptime_display": traffic.get("uptime_display", "0m"),
             "active_sessions_count": active_sessions_count,

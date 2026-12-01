@@ -16,7 +16,7 @@ LEARN_MORE_TOPICS: Dict[str, Dict[str, Any]] = {
         "badge_class": "badge-open",
         "read_time": "2 min read",
         "icon": "bi-fingerprint",
-        "simple_summary": "Passkeys let you sign in with your phone or laptop's fingerprint, face unlock, or screen PIN instead of waiting for an SMS code that might get delayed or blocked by telecom operators.",
+        "simple_summary": "Passkeys let you sign in with fingerprint, face unlock, or screen PIN instead of waiting for delayed or carrier-blocked SMS OTP codes.",
         "why_matters": "Every semester during high-traffic cab booking windows, hundreds of students try to log in simultaneously. SMS carriers throttle OTP messages, leaving students stranded. Passkeys work 100% locally on your device with zero carrier dependency.",
         "how_it_works_technical": (
             "Campus Nexus implements the W3C WebAuthn / FIDO2 public-key cryptography standard. "
@@ -50,26 +50,23 @@ LEARN_MORE_TOPICS: Dict[str, Dict[str, Any]] = {
         "badge_class": "badge-warning",
         "read_time": "2 min read",
         "icon": "bi-chat-left-dots",
-        "simple_summary": "If your SMS verification code did not arrive within 30 seconds, telecom gateways may be congested or have reached their daily broadcast limit. Our campus server has automatically backed up your code.",
-        "why_matters": "Telecom networks in Jammu & Kashmir operate under strict TRAI Distributed Ledger Technology (DLT) regulations and commercial bulk-SMS quotas. When peak demand hits, SMS queues back up or reject delivery.",
+        "simple_summary": "If your SMS or email code is delayed, telecom relays may be congested. Campus Nexus isolates relay errors per destination and routes codes via our online Operations Desk.",
+        "why_matters": "Telecom networks and SMTP relays enforce strict daily quotas and rate limits. During peak demand, SMS or email gateways can throttle or reject bursts temporarily.",
         "how_it_works_technical": (
-            "Campus Nexus features an automated 5-Hour Circuit Breaker on telecom relays. "
-            "When an SMS or SMTP relay reports a delivery failure, quota error (e.g. SMTP 550 5.4.5), or rate-limit (HTTP 429), "
-            "the server opens a circuit breaker for 5 hours to prevent thread starvation and further gateway penalties. "
-            "During this period, generated OTPs are given an extended 5-hour validity window and printed directly to the secure "
-            "server console alongside your application details. This enables platform administrators at NIT Srinagar to manually "
-            "verify your identity and convey your code directly via WhatsApp, official email, or phone call."
+            "Campus Nexus protects OTP delivery with a per-destination 5-minute (300-second) circuit breaker on external relays. "
+            "When an SMS or SMTP relay reports a delivery failure, quota error (e.g. SMTP 550 5.4.5), or rate limit (HTTP 429) "
+            "for a recipient, only that destination enters a 5-minute relay cooldown so unrelated students are unaffected. "
+            "OTPs remain valid for 5 minutes (300 seconds) and operators can assist verified students through the online Operations Desk."
         ),
         "steps_to_resolve": [
-            "Wait 60 seconds and check your institute webmail inbox as well (dual-channel delivery sends codes to email too).",
-            "If neither SMS nor email arrives, our campus engineering team sees your active verification code on the system console.",
-            "Send a quick WhatsApp message to the Student Operations Desk (+91 9149812345) or visit the Main Gate Desk to receive your code instantly.",
-            "Once signed in, immediately register a Biometric Passkey so you never have to depend on SMS gateways again.",
+            "Wait 60 seconds and check your institute webmail inbox (including spam/junk) since dual-channel delivery uses email.",
+            "If the code still does not arrive, contact our online Operations Desk via WhatsApp (+91 9149812345) or official email (asaiyed_2024bcse065@nitsri.ac.in).",
+            "Once signed in, register a Biometric Passkey in Profile or Settings so you do not have to rely on SMS or email OTPs.",
         ],
         "faq": [
             {
-                "q": "Does my code expire while I wait?",
-                "a": "No. During telecom fallback mode, your verification code's validity is extended from 5 minutes to 5 hours specifically so you have time to receive manual assistance."
+                "q": "How long is a verification code valid?",
+                "a": "Standard OTP codes remain valid for 5 minutes (300 seconds), with a 60-second cooldown between resend requests in production."
             }
         ]
     },
@@ -111,11 +108,11 @@ LEARN_MORE_TOPICS: Dict[str, Dict[str, Any]] = {
         "simple_summary": "Before updating your phone number, password, or security toggles, Campus Nexus asks you to confirm it is really you using your fingerprint, face, or a quick code.",
         "why_matters": "If you leave your laptop open in the library or common room, another person could change your phone number or password and take over your account. Step-up verification stops unauthorized changes.",
         "how_it_works_technical": (
-            "Campus Nexus implements Step-Up Re-Authentication with a sliding 15-minute security grace window. "
+            "Campus Nexus implements Step-Up Re-Authentication with a sliding security grace window (30 minutes for passkey "
+            "or password re-authentication, and 10 minutes after OTP step-up for contact updates). "
             "Modifications to sensitive attributes (phone number, password, passkey management, or security settings) require session elevation. "
-            "Students with a registered biometric passkey can satisfy this challenge in one tap via WebAuthn assertion. "
-            "Upon successful assertion, a signed session grace timestamp is recorded in your session "
-            "(security_otp_verified_until), allowing you to make updates for 15 minutes without repeated prompts."
+            "Students with a registered biometric passkey can satisfy this challenge in one tap via WebAuthn assertion, "
+            "recording a signed grace timestamp in your session (security_otp_verified_until) so updates work smoothly without repeated prompts."
         ),
         "steps_to_resolve": [
             "In the profile edit window, click 'Verify with Passkey / Biometrics'.",
@@ -137,23 +134,23 @@ LEARN_MORE_TOPICS: Dict[str, Dict[str, Any]] = {
         "badge_class": "badge-info",
         "read_time": "2 min read",
         "icon": "bi-laptop",
-        "simple_summary": "Campus Nexus allows you to be logged in on up to 3 distinct platforms (such as your phone app, your laptop, and a browser) at the same time.",
-        "why_matters": "Sharing student accounts or leaving public lab machines logged in compromises peer safety during cab coordination. If someone logs in from another device on the same platform, the older session is closed.",
+        "simple_summary": "Campus Nexus lets you stay signed in across up to 3 distinct OS platforms (Windows, Android, iOS, macOS, Linux, or Other) simultaneously.",
+        "why_matters": "Sharing student accounts or leaving public lab machines logged in compromises peer safety during cab coordination. Only one active session is permitted per operating system platform.",
         "how_it_works_technical": (
-            "Campus Nexus enforces a multi-platform concurrent session policy managed by UserPlatformSession: "
-            "1. Each distinct platform tier (Web Browser, Standalone Desktop PWA, and Mobile PWA) is tracked separately. "
-            "2. If you sign in to a new browser while already logged in on a browser, your older browser session is terminated. "
-            "3. If a 4th distinct platform authenticates, the least-recently-active session is automatically evicted. "
-            "This ensures that verified student identities in ride coordination rooms always reflect the authentic single student."
+            "Campus Nexus enforces an OS-based multi-platform concurrent session policy managed by UserPlatformSession: "
+            "1. Sessions are classified by operating system platform (Windows, Android, iOS, macOS, Linux, or Other) via request headers and User-Agent. "
+            "2. Signing in again on the same OS platform (for example, a second Windows browser or another Android device) replaces your previous session on that OS. "
+            "3. Up to 3 distinct OS platforms can remain active simultaneously; authenticating on a 4th OS automatically evicts the least-recently-active session. "
+            "This ensures that verified student identities in ride coordination and stay groups always reflect the authentic student."
         ),
         "steps_to_resolve": [
-            "If your session was closed because you signed in elsewhere, simply sign in again.",
-            "To stay permanently logged in on your personal laptop or phone without being logged out, install the Campus Nexus PWA App via the 'Install' button on the top navbar.",
+            "If your session was closed because you signed in from another device running the same OS, simply sign in again.",
+            "Check your Active Platform Sessions card on your Profile page to see which OS platforms are currently signed in.",
         ],
         "faq": [
             {
                 "q": "How long do sessions last?",
-                "a": "Standard web browser sessions stay active for up to 14 days of inactivity (unless overridden via SESSION_IDLE_TIMEOUT). Downloaded PWA apps on personal laptops and phones remain active for 14 days."
+                "a": "Both standard browser sessions and installed PWA app sessions remain active for up to 14 days of inactivity (sliding idle timeout, or per configured SESSION_IDLE_TIMEOUT)."
             }
         ]
     }

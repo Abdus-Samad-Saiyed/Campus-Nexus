@@ -48,8 +48,11 @@ SECRET_KEY = env.str('DJANGO_SECRET_KEY')
 # Always use this for sitemaps, OG tags, JSON-LD, and canonical link tags.
 CANONICAL_SITE_URL = "https://dev.campus-nexus.online"
 
-# Owner notification email (used for Googlebot crawl alerts and admin emails)
+# Owner notification email (used for crawler crawl alerts and admin emails)
 SITE_OWNER_EMAIL = "asaiyed_2024bcse065@nitsri.ac.in"
+
+# IndexNow verification key for instant Bing / Yandex crawl notification
+INDEXNOW_KEY = env.str('INDEXNOW_KEY', default='9e7c3f1d4b8a2e605c19a4f8d2b73e51')
 
 DEBUG = env.bool('DJANGO_DEBUG')
 

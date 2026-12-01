@@ -3,9 +3,9 @@
 
 {% block title %}{{ topic.title }} — Campus Nexus Knowledge Base{% endblock %}
 
-{% block meta_description %}<meta name="description" content="{{ topic.simple_summary }}">{% endblock %}
+{% block meta_description %}<meta name="description" content="{{ topic.simple_summary|truncatechars:150 }}">{% endblock %}
 {% block og_title %}{{ topic.title }} — Campus Nexus{% endblock %}
-{% block og_description %}{{ topic.simple_summary }}{% endblock %}
+{% block og_description %}{{ topic.simple_summary|truncatechars:150 }}{% endblock %}
 
 {% block extra_head %}
 <script type="application/ld+json">

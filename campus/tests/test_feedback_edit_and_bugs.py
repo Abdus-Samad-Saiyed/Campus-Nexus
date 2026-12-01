@@ -291,3 +291,57 @@ class RoutingPushAndDiscoveryTests(TestCase):
         learn_more_html = self.client.get("/learn-more/passkeys/").content.decode("utf-8")
         self.assertIn("flex-grow-1 min-w-0", learn_more_html)
         self.assertIn("text-wrap", learn_more_html)
+
+    def test_seo_meta_health_html_and_ops_regressions(self):
+        import re
+        from campus.consumers import OperationsConsumer
+        from campus.learn_more import LEARN_MORE_TOPICS
+
+        # #36: Unauthenticated /health/ HTML hides traffic telemetry cards
+        self.client.logout()
+        health_html = self.client.get("/health/?format=html", HTTP_ACCEPT="text/html").content.decode("utf-8")
+        self.assertNotIn("Live Server Traffic & Runtime Telemetry", health_html)
+        self.assertNotIn("Raw Health Endpoint Response", health_html)
+
+        # #43: OperationsConsumer telemetry snapshot reads 'users_signin_today'
+        from asgiref.sync import async_to_sync
+        consumer = OperationsConsumer()
+        with patch("campus.telemetry.get_traffic_telemetry", return_value={"users_signin_today": 17, "requests_today": 99}):
+            snap = async_to_sync(consumer._get_telemetry_snapshot)()
+        self.assertEqual(snap["signins_today"], 17)
+
+        # #46: No modal divs nested inside <tbody> in operations_dashboard.html
+        ops_tpl = (settings.BASE_DIR / "templates" / "nexus" / "operations_dashboard.html").read_text(encoding="utf-8")
+        for tbody_block in re.findall(r"<tbody[^>]*>.*?</tbody>", ops_tpl, re.S):
+            self.assertNotIn('class="modal fade"', tbody_block)
+
+        # #38 & #60: Learn More policy accuracy
+        single_session = LEARN_MORE_TOPICS["single-session"]
+        self.assertIn("operating system", single_session["how_it_works_technical"].lower())
+        self.assertNotIn("Web Browser, Standalone Desktop PWA", single_session["how_it_works_technical"])
+        self.assertNotIn("Main Gate Desk", " ".join(LEARN_MORE_TOPICS["otp-delay"]["steps_to_resolve"]))
+        self.assertIn("30 minutes", LEARN_MORE_TOPICS["profile-security"]["how_it_works_technical"])
+
+        # #77 & #78: IndexNow key file + unique 80-160 char meta descriptions across public routes
+        key = getattr(settings, "INDEXNOW_KEY", "")
+        if key:
+            idx_res = self.client.get(f"/{key}.txt")
+            self.assertEqual(idx_res.status_code, 200)
+            self.assertEqual(idx_res.content.decode("utf-8").strip(), key)
+
+        public_paths = [
+            "/", "/about/", "/coordinate/", "/accommodate/",
+            "/services/", "/contributors/", "/feedback/", "/contact/",
+        ] + [f"/learn-more/{slug}/" for slug in LEARN_MORE_TOPICS]
+        seen = set()
+        for path in public_paths:
+            resp = self.client.get(path, secure=True)
+            self.assertEqual(resp.status_code, 200, msg=f"{path} failed")
+            html = resp.content.decode("utf-8")
+            m = re.search(r'<meta\s+name="description"\s+content="([^"]*)"', html)
+            self.assertIsNotNone(m, msg=f"Missing meta description on {path}")
+            desc = m.group(1)
+            self.assertGreaterEqual(len(desc), 80, msg=f"Description too short on {path}: {len(desc)}")
+            self.assertLessEqual(len(desc), 160, msg=f"Description too long on {path}: {len(desc)}")
+            self.assertNotIn(desc, seen, msg=f"Duplicate meta description on {path}")
+            seen.add(desc)

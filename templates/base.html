@@ -6,12 +6,12 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' https: data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data: blob: https:; connect-src 'self' wss: ws: https:; frame-ancestors 'none';">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     {% block meta_robots %}{% endblock %}
-    {% block meta_description %}<meta name="description" content="Campus Nexus is the centralized digital mobility and services platform for NIT Srinagar students. Coordinate verified carpools, internship stay groups, peer communication, and identity.">{% endblock %}
+    {% block meta_description %}<meta name="description" content="Campus Nexus connects NIT Srinagar students with verified carpools, internship flatmate groups, peer messaging, and passkey login.">{% endblock %}
     <link rel="canonical" href="{{ canonical_site_url }}{{ request.path }}">
     <meta property="og:site_name" content="Campus Nexus">
     <meta property="og:type" content="website">
     <meta property="og:title" content="{% block og_title %}Campus Nexus — Centralized Student Digital Services{% endblock %}">
-    <meta property="og:description" content="{% block og_description %}Centralized digital mobility, ride sharing (Coordinate), and internship stay groups (Accommodate) for NIT Srinagar students. Explore in Guest Demo at /demo/.{% endblock %}">
+    <meta property="og:description" content="{% block og_description %}Campus Nexus connects NIT Srinagar students with verified carpools, internship flatmate groups, peer messaging, and passkey login.{% endblock %}">
     <meta property="og:url" content="{{ canonical_site_url }}{{ request.path }}">
     <meta property="og:image" content="{% block og_image %}{{ canonical_site_url }}/static/img/pwa/icon-512x512.png{% endblock %}">
     <meta property="og:image:alt" content="Campus Nexus — Student Digital Services Platform">

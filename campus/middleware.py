@@ -55,30 +55,36 @@ class GooglebotNotifyMiddleware:
             return
 
         ua = request.META.get("HTTP_USER_AGENT", "")
-        if not ("Googlebot" in ua or "APIs-Google" in ua or "Google-InspectionTool" in ua):
+        crawler_name = None
+        if "Googlebot" in ua or "APIs-Google" in ua or "Google-InspectionTool" in ua:
+            crawler_name = "Googlebot"
+        elif "bingbot" in ua or "BingPreview" in ua:
+            crawler_name = "Bingbot"
+        if not crawler_name:
             return
 
-        # Rate-limit: only email once per 24 hours
+        cache_key = self.CACHE_KEY if crawler_name == "Googlebot" else f"{self.CACHE_KEY}:{crawler_name.lower()}"
+        # Rate-limit: only email once per 24 hours per search engine
         try:
             from django.core.cache import cache
-            if cache.get(self.CACHE_KEY):
+            if cache.get(cache_key):
                 return
             # Mark immediately to prevent race condition in multi-worker setup
-            cache.set(self.CACHE_KEY, True, self.COOLDOWN_SECONDS)
+            cache.set(cache_key, True, self.COOLDOWN_SECONDS)
         except Exception:
             return  # Cache unavailable — skip silently
 
         # Fire-and-forget email in a background thread
         thread = threading.Thread(
             target=self._send_notification,
-            args=(path, ua, request.META.get("HTTP_CF_CONNECTING_IP") or request.META.get("REMOTE_ADDR", "unknown")),
+            args=(crawler_name, path, ua, request.META.get("HTTP_CF_CONNECTING_IP") or request.META.get("REMOTE_ADDR", "unknown")),
             daemon=True,
         )
         thread.start()
 
     @staticmethod
-    def _send_notification(path: str, user_agent: str, remote_ip: str):
-        """Send the Googlebot crawl notification email."""
+    def _send_notification(crawler_name: str, path: str, user_agent: str, remote_ip: str):
+        """Send the search-engine crawler notification email."""
         try:
             from django.core.mail import send_mail
 
@@ -88,18 +94,17 @@ class GooglebotNotifyMiddleware:
                 return
 
             timestamp = datetime.now(dt_timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-            subject = "[Campus Nexus] Googlebot is crawling your site"
+            subject = f"[Campus Nexus] {crawler_name} is crawling your site"
             message = (
-                f"Campus Nexus — Googlebot Crawl Detected\n"
+                f"Campus Nexus — {crawler_name} Crawl Detected\n"
                 f"{'=' * 60}\n\n"
+                f"  Crawler   : {crawler_name}\n"
                 f"  Timestamp : {timestamp}\n"
                 f"  Path      : {canonical_url}{path}\n"
                 f"  User-Agent: {user_agent}\n"
                 f"  Source IP : {remote_ip}\n\n"
-                f"Google is actively indexing your site. Check Search Console\n"
-                f"for crawl status and coverage reports:\n"
-                f"  https://search.google.com/search-console/\n\n"
-                f"(Next email notification: 24 hours from now)\n"
+                f"{crawler_name} is actively indexing your site.\n\n"
+                f"(Next email notification for {crawler_name}: 24 hours from now)\n"
             )
 
             send_mail(
