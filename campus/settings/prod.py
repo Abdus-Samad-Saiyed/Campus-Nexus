@@ -107,18 +107,13 @@ if not REDIS_URL and not IS_BUILD_PHASE:
         }
     }
 else:
-    _redis_channel_url = REDIS_URL
-    if 'protocol=' not in _redis_channel_url:
-        delimiter = '&' if '?' in _redis_channel_url else '?'
-        _redis_channel_url = f"{_redis_channel_url}{delimiter}protocol=2"
-    if 'socket_timeout=' not in _redis_channel_url:
-        delimiter = '&' if '?' in _redis_channel_url else '?'
-        _redis_channel_url = f"{_redis_channel_url}{delimiter}socket_timeout=15&socket_connect_timeout=5"
+    from campus.channel_layers import build_redis_channel_url
+
     CHANNEL_LAYERS = {
         'default': {
-            'BACKEND': 'channels_redis.core.RedisChannelLayer',
+            'BACKEND': 'campus.channel_layers.ResilientRedisChannelLayer',
             'CONFIG': {
-                'hosts': [_redis_channel_url],
+                'hosts': [build_redis_channel_url(REDIS_URL)],
             },
         },
     }

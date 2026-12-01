@@ -173,12 +173,13 @@ DATABASES = {
 
 
 # --- Channels / Redis --------------------------------------------------------
+from campus.channel_layers import build_redis_channel_url
 
 CHANNEL_LAYERS = {
     'default': {
-        'BACKEND': 'channels_redis.core.RedisChannelLayer',
+        'BACKEND': 'campus.channel_layers.ResilientRedisChannelLayer',
         'CONFIG': {
-            'hosts': [env.str('REDIS_URL')],
+            'hosts': [build_redis_channel_url(env.str('REDIS_URL'))],
         },
     },
 }

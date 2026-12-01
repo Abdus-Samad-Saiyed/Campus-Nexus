@@ -232,7 +232,7 @@ class ProductionSettingsFailSafeTest(unittest.TestCase):
         self.assertFalse(mod.DEBUG)
         self.assertEqual(mod.EMAIL_HOST_USER, 'noreply.campus.nexus@gmail.com')
         self.assertEqual(mod.DEFAULT_FROM_EMAIL, 'Campus Nexus <noreply.campus.nexus@gmail.com>')
-        self.assertEqual(mod.CHANNEL_LAYERS['default']['BACKEND'], 'channels_redis.core.RedisChannelLayer')
+        self.assertEqual(mod.CHANNEL_LAYERS['default']['BACKEND'], 'campus.channel_layers.ResilientRedisChannelLayer')
         self.assertEqual(mod.CACHES['default']['BACKEND'], 'django.core.cache.backends.redis.RedisCache')
 
 

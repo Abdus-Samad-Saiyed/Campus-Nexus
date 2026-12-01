@@ -1,0 +1,398 @@
+<#
+.SYNOPSIS
+    Self-contained Campus Nexus local demo bootstrap & launcher (PostgreSQL-only, localhost:8000).
+
+.DESCRIPTION
+    Designed for fresh GitHub clones:
+      1. Bootstraps Python virtualenv (venv/) and installs requirements.txt.
+      2. Creates .env from .env.example with a fresh DJANGO_SECRET_KEY (preserving any existing .env).
+      3. Verifies PostgreSQL availability (starts local Windows service or offers winget install if missing).
+      4. Provisions PostgreSQL role & databases (campus_nexus + campus_guest_demo).
+      5. Runs Django migrations (default + guest_demo), collects static assets, and seeds varied demo data.
+      6. Launches a standalone Daphne ASGI server on http://127.0.0.1:8000 (localhost only, zero cloudflared).
+#>
+
+param(
+    [int]$Port = 8000,
+    [switch]$ResetDemoData,
+    [switch]$SkipInstall,
+    [switch]$NoLaunch,
+    [switch]$NoOpen
+)
+
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = "Stop"
+
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+Set-Location $ScriptDir
+
+function Write-Step([string]$Tag, [string]$Message, [string]$Color = "Cyan") {
+    Write-Host "[$Tag] " -ForegroundColor $Color -NoNewline
+    Write-Host $Message
+}
+
+function Find-SystemPython {
+    $candidates = @("py", "python3", "python")
+    foreach ($cmd in $candidates) {
+        $resolved = Get-Command $cmd -ErrorAction SilentlyContinue
+        if (-not $resolved) { continue }
+        try {
+            if ($cmd -eq "py") {
+                $ver = & $resolved.Source -3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>$null
+                if ($LASTEXITCODE -eq 0 -and $ver) {
+                    return @{ Exe = $resolved.Source; PrefixArgs = @("-3"); Version = $ver.Trim() }
+                }
+            } else {
+                $ver = & $resolved.Source -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>$null
+                if ($LASTEXITCODE -eq 0 -and $ver) {
+                    return @{ Exe = $resolved.Source; PrefixArgs = @(); Version = $ver.Trim() }
+                }
+            }
+        } catch { }
+    }
+    return $null
+}
+
+function Test-TcpSocket([string]$HostName, [int]$PortNum, [int]$TimeoutMs = 1200) {
+    $client = $null
+    try {
+        $client = New-Object System.Net.Sockets.TcpClient
+        $iar = $client.BeginConnect($HostName, $PortNum, $null, $null)
+        if ($iar.AsyncWaitHandle.WaitOne($TimeoutMs, $false)) {
+            $client.EndConnect($iar)
+            return $true
+        }
+        return $false
+    } catch {
+        return $false
+    } finally {
+        if ($client) { $client.Dispose() }
+    }
+}
+
+function Import-DotEnvFile([string]$EnvPath) {
+    if (-not (Test-Path $EnvPath)) { return }
+    foreach ($rawLine in (Get-Content -Path $EnvPath -Encoding UTF8)) {
+        $line = $rawLine.Trim()
+        if (-not $line -or $line.StartsWith("#")) { continue }
+        $eqIdx = $line.IndexOf("=")
+        if ($eqIdx -lt 1) { continue }
+        $key = $line.Substring(0, $eqIdx).Trim()
+        $val = $line.Substring($eqIdx + 1).Trim()
+        if (($val.StartsWith('"') -and $val.EndsWith('"')) -or ($val.StartsWith("'") -and $val.EndsWith("'"))) {
+            $val = $val.Substring(1, $val.Length - 2)
+        }
+        Set-Item -Path "Env:$key" -Value $val
+    }
+}
+
+function Ensure-VenvAndDeps([string]$RootDir, [switch]$SkipPip) {
+    $venvPython = Join-Path $RootDir "venv\Scripts\python.exe"
+    if (-not (Test-Path $venvPython)) {
+        Write-Step "VENV" "Creating Python virtual environment at venv/..." "Yellow"
+        $sysPy = Find-SystemPython
+        if (-not $sysPy) {
+            throw "Python 3.12+ was not found on PATH. Install Python from https://www.python.org/downloads/ and re-run .\demo.ps1."
+        }
+        Write-Step "PYTHON" "Using $($sysPy.Exe) (Python $($sysPy.Version))" "DarkGray"
+        & $sysPy.Exe @($sysPy.PrefixArgs + @("-m", "venv", "venv"))
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $venvPython)) {
+            throw "Failed to create virtual environment at venv/."
+        }
+        $SkipPip = $false
+    } else {
+        Write-Step "VENV" "Found existing virtual environment ($venvPython)." "Green"
+    }
+
+    if (-not $SkipPip) {
+        $needsInstall = $true
+        try {
+            & $venvPython -c "import django, daphne, psycopg, environ, PIL, webauthn" 2>$null
+            if ($LASTEXITCODE -eq 0) { $needsInstall = $false }
+        } catch { }
+
+        if ($needsInstall -or -not (Test-Path (Join-Path $RootDir "venv\.demo_deps_installed"))) {
+            Write-Step "PIP" "Installing Python dependencies from requirements.txt..." "Yellow"
+            & $venvPython -m pip install --upgrade pip
+            & $venvPython -m pip install -r (Join-Path $RootDir "requirements.txt")
+            if ($LASTEXITCODE -ne 0) {
+                throw "pip install -r requirements.txt failed."
+            }
+            "ok" | Set-Content -Path (Join-Path $RootDir "venv\.demo_deps_installed") -Encoding ASCII
+        } else {
+            Write-Step "PIP" "Required Python packages already installed." "Green"
+        }
+    }
+    return $venvPython
+}
+
+function Ensure-EnvFile([string]$RootDir, [string]$VenvPython, [int]$TargetPort) {
+    $envPath = Join-Path $RootDir ".env"
+    $examplePath = Join-Path $RootDir ".env.example"
+    if (-not (Test-Path $envPath)) {
+        if (-not (Test-Path $examplePath)) {
+            throw ".env.example is missing; cannot initialize .env."
+        }
+        Write-Step "ENV" "Creating .env from .env.example..." "Yellow"
+        $content = Get-Content -Path $examplePath -Raw -Encoding UTF8
+        $secretKey = (& $VenvPython -c "import secrets; print(secrets.token_urlsafe(48))").Trim()
+        if ($secretKey) {
+            $content = $content -replace "DJANGO_SECRET_KEY=.*", "DJANGO_SECRET_KEY=$secretKey"
+        }
+        if ($TargetPort -ne 8000) {
+            $content = $content -replace "WEBAUTHN_ALLOWED_ORIGINS=.*", "WEBAUTHN_ALLOWED_ORIGINS=http://localhost:$TargetPort,http://127.0.0.1:$TargetPort"
+        }
+        Set-Content -Path $envPath -Value $content -Encoding UTF8
+        Write-Step "ENV" "Generated .env with localhost PostgreSQL settings and fresh DJANGO_SECRET_KEY." "Green"
+    } else {
+        Write-Step "ENV" "Using existing .env configuration." "Green"
+    }
+    Import-DotEnvFile $envPath
+    if (-not $env:DJANGO_SETTINGS_MODULE) {
+        $env:DJANGO_SETTINGS_MODULE = "campus.settings.dev"
+    }
+    if (-not $env:DJANGO_DEBUG) {
+        $env:DJANGO_DEBUG = "True"
+    }
+}
+
+function Get-PgInstallStatus {
+    $services = @(Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue)
+    $psqlCmd = Get-Command "psql" -ErrorAction SilentlyContinue
+    if (-not $psqlCmd) {
+        $foundBin = Get-ChildItem "C:\Program Files\PostgreSQL\*\bin\psql.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+        if ($foundBin) { $psqlCmd = $foundBin.FullName }
+    } else {
+        $psqlCmd = $psqlCmd.Source
+    }
+    return @{ Services = $services; PsqlExe = $psqlCmd }
+}
+
+function Install-PostgreSqlGuided {
+    Write-Host ""
+    Write-Step "POSTGRES" "PostgreSQL was not detected on this machine." "Yellow"
+    $winget = Get-Command "winget" -ErrorAction SilentlyContinue
+    if (-not $winget) {
+        Write-Host "  Automatic installation requires winget (App Installer)." -ForegroundColor Red
+        Write-Host "  Download & install PostgreSQL 16/18 manually from: https://www.postgresql.org/download/windows/" -ForegroundColor White
+        Write-Host "  Then re-run .\demo.ps1." -ForegroundColor White
+        return $false
+    }
+
+    $answer = Read-Host "  Install PostgreSQL via winget now? [Y/n]"
+    if ($answer -match "^[nN]") {
+        Write-Host "  Aborted. Install PostgreSQL and re-run .\demo.ps1." -ForegroundColor Yellow
+        return $false
+    }
+
+    Write-Step "POSTGRES" "Installing PostgreSQL via winget (follow any installer prompt)..." "Cyan"
+    & $winget.Source install -e --id PostgreSQL.PostgreSQL --accept-source-agreements --accept-package-agreements
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "  winget PostgreSQL installation did not complete cleanly (exit code $LASTEXITCODE)." -ForegroundColor Red
+        return $false
+    }
+    return $true
+}
+
+function Ensure-PostgreSqlOnline([string]$PgHost, [int]$PgPort) {
+    Write-Step "POSTGRES" "Checking PostgreSQL on $($PgHost):$($PgPort)..." "Cyan"
+    if (Test-TcpSocket $PgHost $PgPort) {
+        Write-Step "POSTGRES" "PostgreSQL socket is ONLINE." "Green"
+        return $true
+    }
+
+    if ($PgHost -notin @("127.0.0.1", "localhost")) {
+        throw "Remote PostgreSQL at $($PgHost):$($PgPort) is unreachable. Update DATABASE_URL in .env and try again."
+    }
+
+    $pgInfo = Get-PgInstallStatus
+    if ($pgInfo.Services.Count -eq 0 -and -not $pgInfo.PsqlExe) {
+        $installed = Install-PostgreSqlGuided
+        if (-not $installed) {
+            throw "PostgreSQL is required for Campus Nexus."
+        }
+        $pgInfo = Get-PgInstallStatus
+    }
+
+    foreach ($svc in $pgInfo.Services) {
+        if ($svc.Status -ne "Running") {
+            Write-Step "POSTGRES" "Starting Windows service '$($svc.Name)'..." "Yellow"
+            try {
+                Start-Service -Name $svc.Name -ErrorAction Stop
+            } catch {
+                & net start $svc.Name 2>$null | Out-Null
+            }
+            Start-Sleep -Seconds 2
+            if (Test-TcpSocket $PgHost $PgPort) {
+                Write-Step "POSTGRES" "Service '$($svc.Name)' started and listening on port $PgPort." "Green"
+                return $true
+            }
+        }
+    }
+
+    if (-not (Test-TcpSocket $PgHost $PgPort)) {
+        throw "PostgreSQL is installed but not listening on $($PgHost):$($PgPort). Start the PostgreSQL service (or run as Administrator) and re-run .\demo.ps1."
+    }
+    return $true
+}
+
+function Ensure-PostgresDatabases([string]$VenvPython, [string]$PgHost, [int]$PgPort, [string]$PgUser, [string]$PgPass, [string]$MainDb, [string]$GuestDb) {
+    $probePy = @'
+import os, sys, psycopg
+host, port, user, password, dbs = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5:]
+for db in dbs:
+    with psycopg.connect(host=host, port=port, user=user, password=password, dbname=db, connect_timeout=3) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1")
+print("OK")
+'@
+    & $VenvPython -c $probePy $PgHost $PgPort $PgUser $PgPass $MainDb $GuestDb 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+        Write-Step "DB" "Verified PostgreSQL role '$PgUser' and databases '$MainDb', '$GuestDb'." "Green"
+        return
+    }
+
+    Write-Step "DB" "Databases or role '$PgUser' not yet provisioned on $($PgHost):$($PgPort)." "Yellow"
+    $superUser = if ($env:PGUSER) { $env:PGUSER } else { "postgres" }
+    $superPass = $env:PGPASSWORD
+    if (-not $superPass) {
+        $sec = Read-Host "  Enter PostgreSQL superuser ('$superUser') password to create demo role & DBs" -AsSecureString
+        $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+        try {
+            $superPass = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+        } finally {
+            [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+        }
+    }
+
+    $provisionPy = @'
+import sys, psycopg
+from psycopg import sql
+
+host, port, su_user, su_pass, app_user, app_pass, main_db, guest_db = sys.argv[1:9]
+port = int(port)
+
+with psycopg.connect(host=host, port=port, user=su_user, password=su_pass, dbname="postgres", autocommit=True) as conn:
+    with conn.cursor() as cur:
+        cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (app_user,))
+        if cur.fetchone():
+            cur.execute(sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD %s").format(sql.Identifier(app_user)), (app_pass,))
+        else:
+            cur.execute(sql.SQL("CREATE ROLE {} WITH LOGIN PASSWORD %s CREATEDB").format(sql.Identifier(app_user)), (app_pass,))
+
+        for db in (main_db, guest_db):
+            cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (db,))
+            if not cur.fetchone():
+                cur.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(sql.Identifier(db), sql.Identifier(app_user)))
+print("PROVISIONED")
+'@
+    & $VenvPython -c $provisionPy $PgHost $PgPort $superUser $superPass $PgUser $PgPass $MainDb $GuestDb
+    if ($LASTEXITCODE -ne 0) {
+        throw "Could not provision PostgreSQL role '$PgUser' and databases '$MainDb' / '$GuestDb'."
+    }
+    Write-Step "DB" "Provisioned '$PgUser', '$MainDb', and '$GuestDb' cleanly." "Green"
+}
+
+Write-Host ""
+Write-Host "======================================================================" -ForegroundColor Cyan
+Write-Host "   CAMPUS NEXUS - SELF-CONTAINED LOCALHOST DEMO BOOTSTRAP (PORT $Port)" -ForegroundColor Yellow
+Write-Host "======================================================================" -ForegroundColor Cyan
+
+# 1. Virtualenv & dependencies
+$PythonExe = Ensure-VenvAndDeps -RootDir $ScriptDir -SkipPip:$SkipInstall
+
+# 2. .env setup
+Ensure-EnvFile -RootDir $ScriptDir -VenvPython $PythonExe -TargetPort $Port
+
+# 3. Parse PostgreSQL connection details from .env
+$dbJson = & $PythonExe -c "
+import os, json, urllib.parse
+u1 = urllib.parse.urlparse(os.environ.get('DATABASE_URL', 'postgres://campus_admin:CampusPass123!@127.0.0.1:5432/campus_nexus'))
+u2 = urllib.parse.urlparse(os.environ.get('GUEST_DEMO_DATABASE_URL', 'postgres://campus_admin:CampusPass123!@127.0.0.1:5432/campus_guest_demo'))
+print(json.dumps({
+    'scheme': u1.scheme,
+    'host': u1.hostname or '127.0.0.1',
+    'port': u1.port or 5432,
+    'user': urllib.parse.unquote(u1.username or 'campus_admin'),
+    'password': urllib.parse.unquote(u1.password or 'CampusPass123!'),
+    'main_db': u1.path.lstrip('/') or 'campus_nexus',
+    'guest_db': u2.path.lstrip('/') or 'campus_guest_demo',
+}))
+"
+$dbCfg = $dbJson | ConvertFrom-Json
+if ($dbCfg.scheme -notmatch "^postgres") {
+    throw "demo.ps1 requires PostgreSQL in DATABASE_URL (found scheme '$($dbCfg.scheme)'). Update .env to use postgres://..."
+}
+
+# 4. PostgreSQL service + DB creation
+Ensure-PostgreSqlOnline -PgHost $dbCfg.host -PgPort ([int]$dbCfg.port) | Out-Null
+Ensure-PostgresDatabases -VenvPython $PythonExe -PgHost $dbCfg.host -PgPort ([int]$dbCfg.port) `
+    -PgUser $dbCfg.user -PgPass $dbCfg.password -MainDb $dbCfg.main_db -GuestDb $dbCfg.guest_db
+
+# 5. Migrations (default + guest_demo)
+Write-Step "MIGRATE" "Applying PostgreSQL migrations on '$($dbCfg.main_db)' and '$($dbCfg.guest_db)'..." "Cyan"
+& $PythonExe manage.py migrate --database=default --no-input
+if ($LASTEXITCODE -ne 0) { throw "Migrations failed on default database." }
+& $PythonExe manage.py migrate --database=guest_demo --no-input
+if ($LASTEXITCODE -ne 0) { throw "Migrations failed on guest_demo database." }
+
+# 6. Collect static files if needed
+$logsDir = Join-Path $ScriptDir "logs"
+if (-not (Test-Path $logsDir)) { New-Item -ItemType Directory -Path $logsDir -Force | Out-Null }
+$staticFilesDir = Join-Path $ScriptDir "staticfiles"
+if (-not (Test-Path $staticFilesDir)) {
+    Write-Step "STATIC" "Collecting static files for Daphne + WhiteNoise..." "Cyan"
+    & $PythonExe manage.py collectstatic --no-input
+    if ($LASTEXITCODE -ne 0) { throw "collectstatic failed." }
+} else {
+    Write-Step "STATIC" "Static bundle present (staticfiles/)." "Green"
+}
+
+# 7. Seed extensive demo cohort (240 Bachelors matrix + paired test accounts) & generate demo.md
+$demoMdPath = Join-Path $ScriptDir "demo.md"
+Write-Step "SEED" "Seeding 240 matrix accounts (2024-2028 x 8 branches x M/F), paired test accounts, rides, stays, notices, and chats..." "Cyan"
+$seedArgs = @("manage.py", "seed_demo_data", "--port", "$Port", "--demo-md", $demoMdPath)
+if ($ResetDemoData) { $seedArgs += "--reset" }
+& $PythonExe @seedArgs
+if ($LASTEXITCODE -ne 0) { throw "seed_demo_data failed." }
+
+if (-not $NoOpen -and (Test-Path $demoMdPath)) {
+    Write-Step "GUIDE" "Opening $demoMdPath..." "Green"
+    try {
+        Invoke-Item $demoMdPath -ErrorAction Stop
+    } catch {
+        try {
+            Start-Process "notepad.exe" -ArgumentList "`"$demoMdPath`"" | Out-Null
+        } catch {
+            Write-Step "GUIDE" "Could not auto-open demo.md graphically; view it at: $demoMdPath" "Yellow"
+        }
+    }
+}
+
+if ($NoLaunch) {
+    Write-Host ""
+    Write-Step "READY" "Demo setup complete (-NoLaunch set). Start anytime with: .\demo.ps1" "Green"
+    exit 0
+}
+
+# 8. Check local port availability and start standalone Daphne on localhost:8000 (NO cloudflared)
+if (Test-TcpSocket "127.0.0.1" $Port 600) {
+    throw "Port $Port on 127.0.0.1 is already in use. Stop the existing server or run with -Port <other>."
+}
+
+$redisOnline = Test-TcpSocket "127.0.0.1" 6379 400
+$channelNote = if ($redisOnline) { "RedisChannelLayer (127.0.0.1:6379)" } else { "InMemoryChannelLayer (no Redis needed)" }
+
+Write-Host ""
+Write-Host "======================================================================" -ForegroundColor Green
+Write-Host "  CAMPUS NEXUS LOCAL DEMO RUNNING (NO CLOUDFLARED TUNNEL)" -ForegroundColor Yellow
+Write-Host "======================================================================" -ForegroundColor Green
+Write-Host "  Local URL  : http://localhost:$Port/  (or http://127.0.0.1:$Port/)" -ForegroundColor White
+Write-Host "  Database   : PostgreSQL ($($dbCfg.host):$($dbCfg.port)/$($dbCfg.main_db))" -ForegroundColor Gray
+Write-Host "  WebSockets : $channelNote" -ForegroundColor Gray
+Write-Host "  Tunnel     : Disabled (Localhost only)" -ForegroundColor DarkGray
+Write-Host "  Stop       : Press CTRL+C" -ForegroundColor DarkGray
+Write-Host "======================================================================" -ForegroundColor Green
+Write-Host ""
+
+& $PythonExe -m daphne -b 127.0.0.1 -p $Port campus.asgi:application
