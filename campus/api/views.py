@@ -302,55 +302,21 @@ def api_me(request: HttpRequest) -> JsonResponse:
 @api_auth_required
 def api_me_photo_upload(request: HttpRequest) -> JsonResponse:
     """Upload or update profile photo for authenticated user from mobile or web client."""
-    import os
-    import uuid
-    from io import BytesIO
-    from PIL import Image
-    from django.core.files.uploadedfile import InMemoryUploadedFile
+    from accounts.utils import sanitize_uploaded_profile_photo
 
     user = request.api_user
     photo = request.FILES.get("profile_photo")
     if not photo:
         return json_error("No 'profile_photo' file found in upload.", status=400, code="MISSING_FILE")
 
-    if photo.size > 5 * 1024 * 1024:
-        return json_error("Profile photo must be less than 5MB.", status=400, code="FILE_TOO_LARGE")
-
-    ext = os.path.splitext(photo.name)[1].lower()
-    if ext not in (".jpg", ".jpeg", ".png", ".webp"):
-        return json_error("Only JPG, PNG, and WebP image formats are allowed.", status=400, code="INVALID_IMAGE_TYPE")
-
     valid_content_types = {"image/jpeg", "image/png", "image/webp"}
     if photo.content_type not in valid_content_types:
         return json_error("Unsupported image format. Allowed: JPEG, PNG, WEBP.", status=400, code="INVALID_IMAGE_TYPE")
 
-    try:
-        Image.MAX_IMAGE_PIXELS = 16_000_000
-        img = Image.open(photo)
-        img.verify()
-        photo.seek(0)
-        img = Image.open(photo)
-        if (img.format or "").lower() not in ("jpeg", "png", "webp"):
-            return json_error("Invalid or unsupported image format.", status=400, code="INVALID_IMAGE_TYPE")
-        w, h = img.size
-        if w > 4096 or h > 4096:
-            return json_error("Image dimensions exceed maximum allowed size (4096x4096).", status=400, code="INVALID_IMAGE_DIMENSIONS")
-
-        buffer = BytesIO()
-        img = img.convert("RGB")
-        img.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
-        img.save(buffer, format="JPEG", quality=85, optimize=True)
-        buffer.seek(0)
-        clean_photo = InMemoryUploadedFile(
-            file=buffer,
-            field_name="profile_photo",
-            name=f"{uuid.uuid4().hex}.jpg",
-            content_type="image/jpeg",
-            size=buffer.getbuffer().nbytes,
-            charset=None,
-        )
-    except Exception:
-        return json_error("Uploaded file is corrupted or not a valid image.", status=400, code="INVALID_IMAGE")
+    clean_photo, photo_err = sanitize_uploaded_profile_photo(photo, max_size_mb=5)
+    if not clean_photo:
+        err_code = "FILE_TOO_LARGE" if "maximum allowed size" in photo_err else "INVALID_IMAGE"
+        return json_error(photo_err, status=400, code=err_code)
 
     user.profile_photo = clean_photo
     user.save(update_fields=["profile_photo"])

@@ -1400,6 +1400,12 @@
                                         </button>
                                     </li>
                                 {% endif %}
+                                <li>
+                                    <a class="dropdown-item py-2 d-flex align-items-center gap-2 text-white" href="{% url 'learn_more' topic='passkeys' %}">
+                                        <i class="bi bi-shield-check green-accent fs-6"></i>
+                                        <span class="fw-semibold small">Help &amp; Security</span>
+                                    </a>
+                                </li>
 
                                 {% if user.is_staff or user.is_superuser %}
                                     <li><hr class="dropdown-divider border-secondary border-opacity-25 my-1"></li>
@@ -1457,10 +1463,10 @@
                         <a href="{% url 'login' %}" class="btn btn-outline-green btn-sm px-2.5 py-1 text-nowrap d-inline-flex align-items-center gap-1" style="font-size: 0.78rem;">
                             <i class="bi bi-box-arrow-in-right"></i> Sign In
                         </a>
+                        <button class="navbar-toggler btn btn-icon-nav border-0 text-white d-lg-none" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain" aria-controls="navbarMain" aria-expanded="false" aria-label="Toggle navigation">
+                            <i class="bi bi-list fs-5"></i>
+                        </button>
                     {% endif %}
-                    <button class="navbar-toggler btn btn-icon-nav border-0 text-white d-lg-none" type="button" data-bs-toggle="collapse" data-bs-target="#navbarMain" aria-controls="navbarMain" aria-expanded="false" aria-label="Toggle navigation">
-                        <i class="bi bi-list fs-5"></i>
-                    </button>
                 </div>
             </div>
 

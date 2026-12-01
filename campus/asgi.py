@@ -15,6 +15,11 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'campus.settings.prod')
 # Initialise Django before importing anything that touches the ORM.
 django_asgi_app = get_asgi_application()
 
+# Eagerly resolve URLconf and view imports at worker boot so a worker never
+# mixes pre-edit models with post-edit lazy view imports on a later HTTP request.
+from django.urls import get_resolver  # noqa: E402
+_ = get_resolver().url_patterns
+
 from coordinate.routing import websocket_urlpatterns  # noqa: E402
 from campus.api.channels_middleware import (  # noqa: E402
     MobileAndAllowedHostsOriginValidator,

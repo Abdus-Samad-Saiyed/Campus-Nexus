@@ -301,21 +301,8 @@
                     </div>
                 </div>
 
-                <!-- Media / Document Attachment (Screenshots, PDFs, Diagnostic Logs) -->
-                <div>
-                    <label for="feedbackAttachmentModal" class="form-label text-secondary small fw-semibold text-uppercase d-flex justify-content-between align-items-center">
-                        <span>Attachment / Media (Optional)</span>
-                        <span class="text-secondary small font-monospace" style="font-size: 0.7rem;">PNG, JPG, PDF, TXT, ZIP &bull; MAX 10MB</span>
-                    </label>
-                    <input type="file"
-                           id="feedbackAttachmentModal"
-                           name="attachment"
-                           class="form-control bg-dark border-secondary text-light"
-                           accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.zip">
-                    <div class="form-text text-secondary small mt-1">
-                        <i class="bi bi-paperclip me-1"></i>Attach screenshots, crash traces, PDFs of formal reports, or diagnostic archives to speed up investigation. Protected against decompression bombs.
-                    </div>
-                </div>
+                <!-- Media / Document Attachments (Screenshots, PDFs, Diagnostic Logs) -->
+                {% include 'nexus/_feedback_attachment_field.html' with input_id='feedbackAttachmentModal' label_text='Attachments / Media (Optional)' %}
 
                 <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center pt-2">
                     <button type="button" class="btn btn-outline-secondary btn-sm" onclick="routeToGitHubIssue()">
@@ -470,41 +457,47 @@
                             <div style="line-height: 1.6; white-space: normal; overflow-wrap: anywhere; word-break: break-word;">{{ fb.description|linebreaksbr }}</div>
                         </div>
 
-                        {% if fb.attachment %}
-                            <div class="mb-3 p-2.5 rounded bg-dark border border-secondary border-opacity-25 d-flex align-items-center gap-3">
-                                {% if fb.is_image_attachment %}
-                                    <a href="{{ fb.attachment.url }}" target="_blank" rel="noopener" class="d-inline-block rounded overflow-hidden flex-shrink-0" style="max-width: 140px; max-height: 90px;">
-                                        <img src="{{ fb.attachment.url }}" alt="Attachment preview" class="img-fluid rounded" style="object-fit: cover; max-height: 90px;">
-                                    </a>
-                                    <div>
-                                        <div class="small fw-semibold text-white mb-1"><i class="bi bi-image text-info me-1"></i> Screenshot Attached</div>
-                                        <a href="{{ fb.attachment.url }}" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm py-0 px-2" style="font-size: 0.75rem;">
-                                            <i class="bi bi-arrows-fullscreen me-1"></i> View Full Image
-                                        </a>
-                                    </div>
-                                {% elif fb.is_pdf_attachment %}
-                                    <div class="d-flex align-items-center gap-2">
-                                        <i class="bi bi-file-earmark-pdf-fill fs-2 text-danger"></i>
-                                        <div>
-                                            <div class="small fw-semibold text-white">Formal PDF Document</div>
-                                            <a href="{{ fb.attachment.url }}" target="_blank" rel="noopener" class="btn btn-outline-danger btn-sm py-0 px-2 mt-1" style="font-size: 0.75rem;">
-                                                <i class="bi bi-box-arrow-up-right me-1"></i> Open PDF Dossier
-                                            </a>
+                        {% with atts=fb.all_attachments %}
+                            {% if atts %}
+                                <div class="mb-3 d-flex flex-wrap gap-2">
+                                    {% for att in atts %}
+                                        <div class="p-2.5 rounded bg-dark border border-secondary border-opacity-25 d-flex align-items-center gap-3">
+                                            {% if att.is_image %}
+                                                <a href="{{ att.url }}" target="_blank" rel="noopener" class="d-inline-block rounded overflow-hidden flex-shrink-0" style="max-width: 140px; max-height: 90px;">
+                                                    <img src="{{ att.url }}" alt="{{ att.name|default:'Attachment preview' }}" class="img-fluid rounded" style="object-fit: cover; max-height: 90px;">
+                                                </a>
+                                                <div>
+                                                    <div class="small fw-semibold text-white mb-1 text-truncate" style="max-width: 180px;"><i class="bi bi-image text-info me-1"></i> {{ att.name|default:"Screenshot" }}</div>
+                                                    <a href="{{ att.url }}" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm py-0 px-2" style="font-size: 0.75rem;">
+                                                        <i class="bi bi-arrows-fullscreen me-1"></i> View Image
+                                                    </a>
+                                                </div>
+                                            {% elif att.is_pdf %}
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <i class="bi bi-file-earmark-pdf-fill fs-2 text-danger"></i>
+                                                    <div>
+                                                        <div class="small fw-semibold text-white text-truncate" style="max-width: 190px;">{{ att.name|default:"PDF Document" }}</div>
+                                                        <a href="{{ att.url }}" target="_blank" rel="noopener" class="btn btn-outline-danger btn-sm py-0 px-2 mt-1" style="font-size: 0.75rem;">
+                                                            <i class="bi bi-box-arrow-up-right me-1"></i> Open PDF
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            {% else %}
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <i class="bi bi-paperclip fs-3 green-accent"></i>
+                                                    <div>
+                                                        <div class="small fw-semibold text-white text-truncate" style="max-width: 190px;">{{ att.name|default:"Attached File" }}</div>
+                                                        <a href="{{ att.url }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm py-0 px-2 mt-1" style="font-size: 0.75rem;">
+                                                            <i class="bi bi-download me-1"></i> Download
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            {% endif %}
                                         </div>
-                                    </div>
-                                {% else %}
-                                    <div class="d-flex align-items-center gap-2">
-                                        <i class="bi bi-paperclip fs-3 green-accent"></i>
-                                        <div>
-                                            <div class="small fw-semibold text-white">Attached File / Archive</div>
-                                            <a href="{{ fb.attachment.url }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm py-0 px-2 mt-1" style="font-size: 0.75rem;">
-                                                <i class="bi bi-download me-1"></i> Download Attachment
-                                            </a>
-                                        </div>
-                                    </div>
-                                {% endif %}
-                            </div>
-                        {% endif %}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        {% endwith %}
 
                         <div class="d-flex flex-wrap justify-content-between align-items-center pt-2 border-top border-secondary border-opacity-15 small text-secondary gap-2">
                             <div class="d-inline-flex align-items-center flex-wrap gap-1">

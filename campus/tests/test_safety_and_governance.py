@@ -1,12 +1,16 @@
 import io
+import os
+import shutil
+import tempfile
 import zipfile
-from django.test import TestCase, Client
+from PIL import Image as PilImage
+from django.test import TestCase, Client, override_settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core import mail
 from django.contrib.auth import get_user_model
 from django.urls import reverse
-from accounts.models import PlatformFeedback, PlatformRuntimeState
-from accounts.utils import validate_uploaded_media
+from accounts.models import FeedbackAttachment, PlatformFeedback, PlatformRuntimeState
+from accounts.utils import validate_uploaded_media, validate_uploaded_media_batch
 from coordinate.models import RideRequest, RideIncidentReport
 
 User = get_user_model()
@@ -199,3 +203,150 @@ class SafetyGovernanceAndMediaTests(TestCase):
         self.student_b.refresh_from_db()
         self.assertTrue(self.student_b.is_active)
         self.assertTrue(self.student_b.check_password("NewAdminPassword999!"))
+
+    def _make_png(self, name="shot.png", color="green"):
+        buf = io.BytesIO()
+        PilImage.new("RGB", (12, 12), color=color).save(buf, format="PNG")
+        return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+    def test_multi_extension_and_disguised_upload_hardening(self):
+        # Spoofed/dangerous double extensions must be blocked
+        for bad_name in ("file.zip.txt", "file.php.png", "shell.phtml.jpg", "fake.pdf.png", "bomb.tar.gz.txt", ".htaccess"):
+            candidate = self._make_png(bad_name) if bad_name.endswith(".png") else SimpleUploadedFile(bad_name, b"hello", content_type="text/plain")
+            valid, msg = validate_uploaded_media(candidate)
+            self.assertFalse(valid, f"Expected {bad_name} to fail validation")
+
+        # Legitimate timestamp/version/log filenames must still pass
+        valid_shot = self._make_png("Screenshot 2026-12-01 at 17.04.18.png")
+        ok, err = validate_uploaded_media(valid_shot)
+        self.assertTrue(ok, f"Legitimate screenshot rejected: {err}")
+
+        valid_pdf = SimpleUploadedFile("cs201.v2.pdf", b"%PDF-1.4\n%%EOF", content_type="application/pdf")
+        ok, err = validate_uploaded_media(valid_pdf)
+        self.assertTrue(ok, f"Legitimate versioned PDF rejected: {err}")
+
+        valid_log = SimpleUploadedFile("error.log.txt", b"Traceback line 1\nline 2", content_type="text/plain")
+        ok, err = validate_uploaded_media(valid_log)
+        self.assertTrue(ok, f"Legitimate log txt rejected: {err}")
+
+        # Disguised ZIP archive renamed to .txt must be blocked by magic bytes
+        inner_zip = io.BytesIO()
+        with zipfile.ZipFile(inner_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("readme.txt", b"hello")
+        disguised_txt = SimpleUploadedFile("innocent.txt", inner_zip.getvalue(), content_type="text/plain")
+        ok, msg = validate_uploaded_media(disguised_txt)
+        self.assertFalse(ok)
+        self.assertIn("zip archive", msg.lower())
+
+        # ZIP archive containing multi-extension entry or disguised nested ZIP must be blocked
+        bad_zip_buf = io.BytesIO()
+        with zipfile.ZipFile(bad_zip_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("nested.zip.txt", b"plain text")
+        ok, msg = validate_uploaded_media(SimpleUploadedFile("logs.zip", bad_zip_buf.getvalue(), content_type="application/zip"))
+        self.assertFalse(ok)
+        self.assertIn("multi-extension", msg.lower())
+
+        hidden_zip_buf = io.BytesIO()
+        with zipfile.ZipFile(hidden_zip_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("payload.txt", inner_zip.getvalue())
+        ok, msg = validate_uploaded_media(SimpleUploadedFile("logs2.zip", hidden_zip_buf.getvalue(), content_type="application/zip"))
+        self.assertFalse(ok)
+        self.assertIn("nested or disguised", msg.lower())
+
+    def test_profile_photo_rejects_multi_extension_filename(self):
+        self.client.force_login(self.student_a)
+        evil_photo = self._make_png("avatar.php.png")
+        res = self.client.post(
+            reverse("profile", args=[self.student_a.enrollment_number]),
+            {"profile_photo": evil_photo},
+            follow=True,
+        )
+        self.assertEqual(res.status_code, 200)
+        self.student_a.refresh_from_db()
+        self.assertFalse(bool(self.student_a.profile_photo))
+
+    def test_multi_attachment_feedback_submit_edit_and_private_media_gate(self):
+        tmp_media = tempfile.mkdtemp()
+        try:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                self.client.force_login(self.student_a)
+                f1 = self._make_png("shot1.png", color="blue")
+                f2 = SimpleUploadedFile("trace.txt", b"NullPointerException at line 42", content_type="text/plain")
+                f3 = SimpleUploadedFile("dossier.pdf", b"%PDF-1.4\n%%EOF", content_type="application/pdf")
+
+                res = self.client.post(
+                    reverse("feedback_submit"),
+                    {
+                        "feedback_type": "BUG",
+                        "module_category": "COORDINATE",
+                        "title": "Multi-attachment bug report",
+                        "description": "Attaching 3 diagnostic files together.",
+                        "is_private": "1",
+                        "attachments": [f1, f2, f3],
+                    },
+                    follow=True,
+                )
+                self.assertEqual(res.status_code, 200)
+
+                fb = PlatformFeedback.objects.filter(title="Multi-attachment bug report").first()
+                self.assertIsNotNone(fb)
+                self.assertEqual(fb.attachments.count(), 3)
+                atts = list(fb.attachments.all())
+                self.assertEqual([a.original_name for a in atts], ["shot1.png", "trace.txt", "dossier.pdf"])
+                # Stored file paths use UUID filenames, not raw multi-dot client paths
+                self.assertTrue(atts[0].file.name.startswith("feedback_attachments/"))
+                self.assertNotIn("shot1.png", atts[0].file.name)
+
+                # Protected media gate: non-owner blocked, owner & staff allowed
+                private_url = atts[0].file.url
+                self.client.force_login(self.student_b)
+                self.assertEqual(self.client.get(private_url).status_code, 403)
+                self.client.force_login(self.staff_user)
+                self.assertEqual(self.client.get(private_url).status_code, 200)
+                self.client.force_login(self.student_a)
+                self.assertEqual(self.client.get(private_url).status_code, 200)
+
+                # Reject adding 3 more when 3 exist (3 + 3 = 6 > 5 max)
+                too_many = [self._make_png(f"extra{i}.png") for i in range(3)]
+                edit_res = self.client.post(
+                    reverse("edit_feedback", args=[fb.id]),
+                    {
+                        "module_category": "COORDINATE",
+                        "title": fb.title,
+                        "description": fb.description,
+                        "is_private": "1",
+                        "attachments": too_many,
+                    },
+                    follow=True,
+                )
+                self.assertEqual(edit_res.status_code, 200)
+                self.assertEqual(fb.attachments.count(), 3)
+
+                # Remove 1 existing attachment and add 1 new attachment -> stays 3
+                remove_id = atts[1].id
+                added = self._make_png("shot_new.png", color="yellow")
+                edit_ok = self.client.post(
+                    reverse("edit_feedback", args=[fb.id]),
+                    {
+                        "module_category": "COORDINATE",
+                        "title": "Updated multi-attachment bug report",
+                        "description": fb.description,
+                        "is_private": "1",
+                        "remove_attachment_ids": [str(remove_id)],
+                        "attachments": [added],
+                    },
+                    follow=True,
+                )
+                self.assertEqual(edit_ok.status_code, 200)
+                fb.refresh_from_db()
+                self.assertEqual(fb.title, "Updated multi-attachment bug report")
+                self.assertFalse(FeedbackAttachment.objects.filter(id=remove_id).exists())
+                self.assertEqual(fb.attachments.count(), 3)
+
+                # Batch limit > 5 files rejected at validator level
+                six_files = [self._make_png(f"f{i}.png") for i in range(6)]
+                ok, err = validate_uploaded_media_batch(six_files, max_files=5)
+                self.assertFalse(ok)
+                self.assertIn("at most 5", err)
+        finally:
+            shutil.rmtree(tmp_media, ignore_errors=True)

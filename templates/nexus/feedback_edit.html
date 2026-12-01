@@ -80,23 +80,36 @@
                         </div>
                     </div>
 
-                    <!-- Attachment -->
-                    <div>
-                        <label class="form-label text-secondary small fw-semibold text-uppercase d-flex justify-content-between align-items-center">
-                            <span>Update / Replace Attachment (Optional)</span>
-                            <span class="text-secondary small font-monospace" style="font-size: 0.7rem;">PNG, JPG, PDF, TXT, ZIP &bull; MAX 10MB</span>
-                        </label>
-                        {% if feedback.attachment %}
-                            <div class="mb-2 p-2 rounded bg-dark border border-secondary small d-flex align-items-center justify-content-between">
-                                <span class="text-white-50"><i class="bi bi-paperclip me-1"></i>Current: <strong class="text-white">{{ feedback.attachment.name }}</strong></span>
-                                <a href="{{ feedback.attachment.url }}" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm py-0 px-2" style="font-size: 0.75rem;">View Current</a>
+                    <!-- Attachments -->
+                    {% with atts=feedback.all_attachments %}
+                        {% if atts %}
+                            <div>
+                                <div class="form-label text-secondary small fw-semibold text-uppercase mb-2">Current Attachments ({{ atts|length }}/5)</div>
+                                <div class="d-flex flex-column gap-2 mb-3">
+                                    {% for att in atts %}
+                                        <div class="p-2 rounded bg-dark border border-secondary small d-flex flex-wrap align-items-center justify-content-between gap-2 nexus-existing-attachment-item">
+                                            <span class="text-white-50 text-truncate" style="max-width: 340px;">
+                                                <i class="bi bi-paperclip me-1"></i><strong class="text-white">{{ att.name }}</strong>
+                                            </span>
+                                            <div class="d-flex align-items-center gap-3">
+                                                <a href="{{ att.url }}" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm py-0 px-2" style="font-size: 0.75rem;">View</a>
+                                                <label class="d-inline-flex align-items-center gap-1 text-danger mb-0" style="cursor: pointer; font-size: 0.78rem;">
+                                                    {% if att.is_legacy %}
+                                                        <input type="checkbox" name="remove_legacy_attachment" value="1" class="form-check-input mt-0 nexus-remove-attachment-cb">
+                                                    {% else %}
+                                                        <input type="checkbox" name="remove_attachment_ids" value="{{ att.id }}" class="form-check-input mt-0 nexus-remove-attachment-cb">
+                                                    {% endif %}
+                                                    <span>Remove</span>
+                                                </label>
+                                            </div>
+                                        </div>
+                                    {% endfor %}
+                                </div>
                             </div>
                         {% endif %}
-                        <input type="file"
-                               name="attachment"
-                               class="form-control bg-dark border-secondary text-light"
-                               accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.zip">
-                    </div>
+                    {% endwith %}
+
+                    {% include 'nexus/_feedback_attachment_field.html' with input_id='feedbackEditAttachments' label_text='Add More Attachments (Optional)' %}
 
                     <div class="d-flex justify-content-between align-items-center gap-2 pt-3 border-top border-secondary border-opacity-25 mt-2">
                         <a href="{% url 'feedback' %}" class="btn btn-dark-custom">Cancel</a>

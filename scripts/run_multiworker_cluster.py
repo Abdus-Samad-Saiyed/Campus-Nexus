@@ -362,16 +362,18 @@ class MultiWorkerCluster:
             f"[MultiWorkerCluster] Cluster started on {self.bind_host}:{self.proxy_port} with {self.num_workers} ASGI workers (ports: {self.worker_ports})."
         )
 
-        # Pre-migrate if in Early Launch Mode
-        if self.early_launch:
-            print("[MultiWorkerCluster] Running migrations for temporary database before worker startup...")
+        # Pre-migrate default and guest_demo databases before worker startup
+        for db_alias in ("default", "guest_demo"):
+            if db_alias == "default" and not self.early_launch:
+                continue
+            print(f"[MultiWorkerCluster] Running migrations for '{db_alias}' database before worker startup...")
             try:
                 subprocess.run(
                     [
                         sys.executable,
                         "manage.py",
                         "migrate",
-                        "--database=default",
+                        f"--database={db_alias}",
                         "--no-input",
                         f"--settings={self.settings_module}",
                     ],
@@ -379,7 +381,7 @@ class MultiWorkerCluster:
                     check=False,
                 )
             except Exception as e:
-                print(f"[MultiWorkerCluster] Pre-migration notice: {e}")
+                print(f"[MultiWorkerCluster] Pre-migration notice ({db_alias}): {e}")
 
         # 1. Early port conflict check: prevent starting workers if proxy port is already occupied
         if self._is_port_occupied(self.proxy_port):

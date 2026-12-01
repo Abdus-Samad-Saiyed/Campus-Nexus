@@ -154,6 +154,24 @@ class MobileAccentAndUISettingsTests(TestCase):
         self.assertIn('overflow-x: auto !important;', layer2_block)
         self.assertIn('-webkit-overflow-scrolling: touch !important;', layer2_block)
 
+    def test_mobile_authenticated_hides_hamburger_and_places_help_security_in_profile_menu(self):
+        """Authenticated mobile navbar omits hamburger toggler and places Help & Security in profile dropdown."""
+        res = self.client.get(reverse('dashboard'))
+        self.assertEqual(res.status_code, 200)
+        html = res.content.decode('utf-8')
+
+        self.assertNotIn('data-bs-target="#navbarMain"', html)
+        mobile_actions_start = html.index('<div class="navbar-mobile-actions')
+        mobile_actions_end = html.index('<!-- Layer 2: Mobile Quick-Action Strip', mobile_actions_start)
+        mobile_actions_html = html[mobile_actions_start:mobile_actions_end]
+        self.assertIn('href="/learn-more/passkeys/"', mobile_actions_html)
+        self.assertIn('Help &amp; Security', mobile_actions_html)
+
+        # Signed-out mobile visitors retain the hamburger menu since they have no profile menu or Layer 2 strip
+        anon_res = Client().get(reverse('landing'))
+        self.assertEqual(anon_res.status_code, 200)
+        self.assertIn('data-bs-target="#navbarMain"', anon_res.content.decode('utf-8'))
+
 
 
 class DownloadedAppTwoWeekSessionTests(TestCase):

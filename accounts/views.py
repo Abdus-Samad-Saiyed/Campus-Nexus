@@ -2035,45 +2035,11 @@ def profile_view(request, enrollment_number):
 
         # Profile photo upload with strict validation
         if 'profile_photo' in request.FILES:
-            photo = request.FILES['profile_photo']
-            if photo.size > 5 * 1024 * 1024:
-                messages.error(request, "Profile photo file size exceeds 5MB limit.")
+            from accounts.utils import sanitize_uploaded_profile_photo
+            clean_photo, photo_err = sanitize_uploaded_profile_photo(request.FILES['profile_photo'], max_size_mb=5)
+            if not clean_photo:
+                messages.error(request, photo_err)
                 return redirect('profile', enrollment_number=profile_user.enrollment_number)
-
-            ext = os.path.splitext(photo.name)[1].lower()
-            if ext not in ('.jpg', '.jpeg', '.png', '.webp'):
-                messages.error(request, "Only JPG, PNG, and WebP image formats are allowed.")
-                return redirect('profile', enrollment_number=profile_user.enrollment_number)
-
-            try:
-                img = Image.open(photo)
-                img.verify()
-                photo.seek(0)
-                img = Image.open(photo)
-                img_format = (img.format or '').lower()
-                if img_format not in ('jpeg', 'png', 'webp'):
-                    messages.error(request, "Invalid or unsupported image format.")
-                    return redirect('profile', enrollment_number=profile_user.enrollment_number)
-            except Exception:
-                messages.error(request, "Uploaded file is not a valid image.")
-                return redirect('profile', enrollment_number=profile_user.enrollment_number)
-
-            from io import BytesIO
-            from django.core.files.uploadedfile import InMemoryUploadedFile
-            buffer = BytesIO()
-            img = img.convert('RGB')
-            img.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
-            img.save(buffer, format='JPEG', quality=85, optimize=True)
-            buffer.seek(0)
-            clean_filename = f"{uuid.uuid4().hex}.jpg"
-            clean_photo = InMemoryUploadedFile(
-                file=buffer,
-                field_name='profile_photo',
-                name=clean_filename,
-                content_type='image/jpeg',
-                size=buffer.getbuffer().nbytes,
-                charset=None,
-            )
             setattr(profile_user, 'profile_photo', clean_photo)
         # Phone number update
         if new_phone:
@@ -2269,45 +2235,11 @@ def account_settings_view(request, section=None):
 
             # Profile photo upload
             if 'profile_photo' in request.FILES:
-                photo = request.FILES['profile_photo']
-                if photo.size > 5 * 1024 * 1024:
-                    messages.error(request, "Profile photo file size exceeds 5MB limit.")
+                from accounts.utils import sanitize_uploaded_profile_photo
+                clean_photo, photo_err = sanitize_uploaded_profile_photo(request.FILES['profile_photo'], max_size_mb=5)
+                if not clean_photo:
+                    messages.error(request, photo_err)
                     return redirect('account_settings_section', section='personal')
-
-                ext = os.path.splitext(photo.name)[1].lower()
-                if ext not in ('.jpg', '.jpeg', '.png', '.webp'):
-                    messages.error(request, "Only JPG, PNG, and WebP image formats are allowed.")
-                    return redirect('account_settings_section', section='personal')
-
-                try:
-                    img = Image.open(photo)
-                    img.verify()
-                    photo.seek(0)
-                    img = Image.open(photo)
-                    img_format = (img.format or '').lower()
-                    if img_format not in ('jpeg', 'png', 'webp'):
-                        messages.error(request, "Invalid or unsupported image format.")
-                        return redirect('account_settings_section', section='personal')
-                except Exception:
-                    messages.error(request, "Uploaded file is not a valid image.")
-                    return redirect('account_settings_section', section='personal')
-
-                from io import BytesIO
-                from django.core.files.uploadedfile import InMemoryUploadedFile
-                buffer = BytesIO()
-                img = img.convert('RGB')
-                img.thumbnail((1024, 1024), Image.Resampling.LANCZOS)
-                img.save(buffer, format='JPEG', quality=85, optimize=True)
-                buffer.seek(0)
-                clean_filename = f"{uuid.uuid4().hex}.jpg"
-                clean_photo = InMemoryUploadedFile(
-                    file=buffer,
-                    field_name='profile_photo',
-                    name=clean_filename,
-                    content_type='image/jpeg',
-                    size=buffer.getbuffer().nbytes,
-                    charset=None,
-                )
                 setattr(profile_user, 'profile_photo', clean_photo)
 
             profile_user.save()

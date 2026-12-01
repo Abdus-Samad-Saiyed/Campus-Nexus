@@ -13,6 +13,7 @@ from .models import (
     DailyTrafficMetric,
     DirectMessage,
     DirectMessageReport,
+    FeedbackAttachment,
     Friendship,
     FriendRequest,
     PasskeyCredential,
@@ -170,16 +171,23 @@ class AuditEventAdmin(admin.ModelAdmin):
         return False
 
 
+class FeedbackAttachmentInline(admin.TabularInline):
+    model = FeedbackAttachment
+    extra = 0
+    readonly_fields = ['file', 'original_name', 'file_size', 'uploaded_at']
+
+
 @admin.register(PlatformFeedback)
 class PlatformFeedbackAdmin(admin.ModelAdmin):
     list_display = ['title', 'feedback_type', 'module_category', 'is_private', 'user', 'reported_by', 'submitter_name', 'status', 'has_attachment', 'created_at']
     list_filter = ['feedback_type', 'module_category', 'is_private', 'status', 'created_at']
     search_fields = ['title', 'description', 'submitter_name', 'user__enrollment_number', 'reported_by__enrollment_number']
     readonly_fields = ['created_at']
+    inlines = [FeedbackAttachmentInline]
 
     @admin.display(boolean=True, description="Attachment")
     def has_attachment(self, obj):
-        return bool(obj.attachment)
+        return bool(obj.attachment or obj.attachments.exists())
 
 
 @admin.register(DirectMessage)

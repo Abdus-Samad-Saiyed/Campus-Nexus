@@ -1,15 +1,17 @@
+import os
 import re
 from accounts.throttling import rate_limit
 """Campus Nexus platform views: About, Contributors, and Feedback/Bug Reporting."""
 
 from django.contrib import messages
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q, Count
 from django.http import HttpRequest, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import redirect, render, get_object_or_404
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from accounts.models import Contributor, PlatformFeedback, User, log_audit_event
+from accounts.models import Contributor, FeedbackAttachment, PlatformFeedback, User, log_audit_event
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_POST
 
@@ -162,6 +164,32 @@ def _is_enrollment_like(value: str) -> bool:
     return False
 
 
+FEEDBACK_MAX_ATTACHMENTS = 5
+
+
+def _collect_feedback_uploads(request: HttpRequest) -> list:
+    """Gather uploaded attachments supporting both 'attachments' (multi) and legacy 'attachment'."""
+    files = list(request.FILES.getlist('attachments'))
+    files.extend(request.FILES.getlist('attachment'))
+    return [f for f in files if f]
+
+
+def _save_feedback_attachments(feedback: PlatformFeedback, uploaded_files: list) -> None:
+    """Persist validated attachments using sanitized single-extension storage filenames."""
+    from accounts.utils import sanitize_upload_filename
+
+    for uploaded in uploaded_files:
+        raw_name = os.path.basename(str(getattr(uploaded, 'name', '') or '').replace('\\', '/'))[:255]
+        file_size = getattr(uploaded, 'size', 0) or 0
+        uploaded.name = sanitize_upload_filename(raw_name)
+        FeedbackAttachment.objects.create(
+            feedback=feedback,
+            file=uploaded,
+            original_name=raw_name,
+            file_size=file_size,
+        )
+
+
 def _handle_feedback_post(request: HttpRequest, error_redirect: str = "feedback") -> HttpResponse:
     """Shared POST handler for submitting platform feedback, bug reports, and proposals."""
     feedback_type = request.POST.get("feedback_type", "GENERAL").strip().upper()
@@ -251,10 +279,16 @@ def _handle_feedback_post(request: HttpRequest, error_redirect: str = "feedback"
         submitter_name = submitter_name or "Anonymous Student"
         submitter_contact = submitter_contact or ""
 
-    attachment = request.FILES.get('attachment')
-    if attachment:
-        from accounts.utils import validate_uploaded_media
-        is_valid, err_msg = validate_uploaded_media(attachment)
+    uploaded_files = _collect_feedback_uploads(request)
+    if uploaded_files:
+        from accounts.utils import validate_uploaded_media_batch
+        is_valid, err_msg = validate_uploaded_media_batch(
+            uploaded_files,
+            max_files=FEEDBACK_MAX_ATTACHMENTS,
+            max_size_mb=10,
+            max_total_mb=25,
+            max_total_zip_uncompressed_mb=25,
+        )
         if not is_valid:
             messages.error(request, f"Attachment error: {err_msg}")
             return redirect(error_redirect)
@@ -267,20 +301,22 @@ def _handle_feedback_post(request: HttpRequest, error_redirect: str = "feedback"
             module_category = 'OTHER'
     is_private = request.POST.get('is_private') in ('1', 'true', 'on', True)
 
-    feedback = PlatformFeedback.objects.create(
-        user=attributed_user,
-        reported_by=reported_by_user,
-        submitter_name=submitter_name,
-        submitter_contact=submitter_contact,
-        feedback_type=feedback_type,
-        module_category=module_category,
-        is_private=is_private,
-        title=title,
-        description=description,
-        system_info=system_info,
-        attachment=attachment,
-        status="OPEN",
-    )
+    with transaction.atomic():
+        feedback = PlatformFeedback.objects.create(
+            user=attributed_user,
+            reported_by=reported_by_user,
+            submitter_name=submitter_name,
+            submitter_contact=submitter_contact,
+            feedback_type=feedback_type,
+            module_category=module_category,
+            is_private=is_private,
+            title=title,
+            description=description,
+            system_info=system_info,
+            status="OPEN",
+        )
+        if uploaded_files:
+            _save_feedback_attachments(feedback, uploaded_files)
 
     actor_enrollment = request.user.enrollment_number if request.user.is_authenticated else "Guest"
     audit_desc = f"[{feedback.get_feedback_type_display()}] {title[:100]}"
@@ -335,7 +371,7 @@ def feedback_view(request: HttpRequest) -> HttpResponse:
         return _handle_feedback_post(request, error_redirect="feedback")
 
     # GET: Dedicated Searchable Bug & Feedback Tracker
-    qs = PlatformFeedback.objects.all().order_by('-created_at')
+    qs = PlatformFeedback.objects.prefetch_related('attachments').all().order_by('-created_at')
 
     # Privacy / Confidentiality gate:
     if not (request.user.is_authenticated and (request.user.is_staff or request.user.is_superuser)):
@@ -471,24 +507,67 @@ def edit_feedback_view(request: HttpRequest, feedback_id: int) -> HttpResponse:
         if feedback.feedback_type == "PROPOSAL" or module_category not in dict(PlatformFeedback.MODULE_CHOICES):
             module_category = "OTHER"
 
-        attachment = request.FILES.get('attachment')
-        if attachment:
-            from accounts.utils import validate_uploaded_media
-            is_valid, err_msg = validate_uploaded_media(attachment)
+        remove_legacy = request.POST.get("remove_legacy_attachment") in ("1", "true", "on")
+        remove_ids = []
+        for raw_id in request.POST.getlist("remove_attachment_ids"):
+            if str(raw_id).isdigit():
+                remove_ids.append(int(raw_id))
+
+        existing_legacy_kept = bool(feedback.attachment and feedback.attachment.name and not remove_legacy)
+        existing_kept_count = (1 if existing_legacy_kept else 0) + feedback.attachments.exclude(id__in=remove_ids).count()
+
+        uploaded_files = _collect_feedback_uploads(request)
+        if existing_kept_count + len(uploaded_files) > FEEDBACK_MAX_ATTACHMENTS:
+            messages.error(
+                request,
+                f"Attachment error: You can attach at most {FEEDBACK_MAX_ATTACHMENTS} files per report "
+                f"({existing_kept_count} kept + {len(uploaded_files)} new)."
+            )
+            return render(request, "nexus/feedback_edit.html", {
+                "feedback": feedback,
+                "module_choices": PlatformFeedback.MODULE_CHOICES,
+                "feedback_types": PlatformFeedback.FEEDBACK_TYPES,
+                "max_attachments": FEEDBACK_MAX_ATTACHMENTS,
+            })
+
+        if uploaded_files:
+            from accounts.utils import validate_uploaded_media_batch
+            is_valid, err_msg = validate_uploaded_media_batch(
+                uploaded_files,
+                max_files=FEEDBACK_MAX_ATTACHMENTS,
+                max_size_mb=10,
+                max_total_mb=25,
+                max_total_zip_uncompressed_mb=25,
+            )
             if not is_valid:
                 messages.error(request, f"Attachment error: {err_msg}")
                 return render(request, "nexus/feedback_edit.html", {
                     "feedback": feedback,
                     "module_choices": PlatformFeedback.MODULE_CHOICES,
                     "feedback_types": PlatformFeedback.FEEDBACK_TYPES,
+                    "max_attachments": FEEDBACK_MAX_ATTACHMENTS,
                 })
-            feedback.attachment = attachment
 
-        feedback.title = title
-        feedback.description = description
-        feedback.module_category = module_category
-        feedback.is_private = is_private
-        feedback.save()
+        with transaction.atomic():
+            if remove_legacy and feedback.attachment and feedback.attachment.name:
+                old_name = feedback.attachment.name
+                old_storage = feedback.attachment.storage
+                feedback.attachment = None
+                try:
+                    old_storage.delete(old_name)
+                except Exception:
+                    pass
+            if remove_ids:
+                for att in feedback.attachments.filter(id__in=remove_ids):
+                    att.delete()
+            if uploaded_files:
+                _save_feedback_attachments(feedback, uploaded_files)
+
+            feedback.title = title
+            feedback.description = description
+            feedback.module_category = module_category
+            feedback.is_private = is_private
+            feedback.save()
 
         log_audit_event(
             event_type="FEEDBACK_EDITED",
@@ -503,6 +582,7 @@ def edit_feedback_view(request: HttpRequest, feedback_id: int) -> HttpResponse:
         "feedback": feedback,
         "module_choices": PlatformFeedback.MODULE_CHOICES,
         "feedback_types": PlatformFeedback.FEEDBACK_TYPES,
+        "max_attachments": FEEDBACK_MAX_ATTACHMENTS,
     })
 
 

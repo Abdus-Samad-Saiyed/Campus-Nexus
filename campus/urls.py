@@ -133,7 +133,10 @@ def serve_protected_media(request, path):
             raise Http404("Media file not found.")
         from accounts.models import PlatformFeedback
         from django.db.models import Q
-        if PlatformFeedback.objects.filter(attachment=normalized_rel, is_private=False).exists():
+        matching_feedbacks = PlatformFeedback.objects.filter(
+            Q(attachment=normalized_rel) | Q(attachments__file=normalized_rel)
+        )
+        if matching_feedbacks.filter(is_private=False).exists():
             return FileResponse(open(full_path, 'rb'))
         if is_guest_demo(request.user):
             return HttpResponseForbidden("Access to confidential attachments is prohibited in Guest Demo Mode.")
@@ -141,9 +144,7 @@ def serve_protected_media(request, path):
             return HttpResponseForbidden("Authentication required to view confidential attachments.")
         if request.user.is_staff or request.user.is_superuser:
             return FileResponse(open(full_path, 'rb'))
-        if PlatformFeedback.objects.filter(attachment=normalized_rel).filter(
-            Q(user=request.user) | Q(reported_by=request.user)
-        ).exists():
+        if matching_feedbacks.filter(Q(user=request.user) | Q(reported_by=request.user)).exists():
             return FileResponse(open(full_path, 'rb'))
         return HttpResponseForbidden("Access to this confidential attachment is restricted.")
 

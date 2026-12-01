@@ -2,6 +2,7 @@
 User model and social models for COORDINATE.
 """
 
+import os
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import RegexValidator
 from django.db import models
@@ -753,8 +754,7 @@ class PlatformFeedback(models.Model):
     def is_image_attachment(self) -> bool:
         if not self.attachment:
             return False
-        ext = self.attachment.name.lower().split('.')[-1]
-        return ext in ['png', 'jpg', 'jpeg', 'webp', 'gif']
+        return _is_image_filename(self.attachment.name)
 
     @property
     def is_pdf_attachment(self) -> bool:
@@ -762,8 +762,77 @@ class PlatformFeedback(models.Model):
             return False
         return self.attachment.name.lower().endswith('.pdf')
 
+    @property
+    def all_attachments(self) -> list:
+        """Return unified attachment descriptors covering legacy and multi-attachment records."""
+        items = []
+        seen_names = set()
+        if self.attachment and self.attachment.name:
+            seen_names.add(self.attachment.name)
+            items.append({
+                'id': None,
+                'is_legacy': True,
+                'url': self.attachment.url,
+                'name': os.path.basename(self.attachment.name),
+                'is_image': self.is_image_attachment,
+                'is_pdf': self.is_pdf_attachment,
+            })
+        for att in self.attachments.all():
+            if att.file and att.file.name and att.file.name not in seen_names:
+                seen_names.add(att.file.name)
+                items.append({
+                    'id': att.id,
+                    'is_legacy': False,
+                    'url': att.file.url,
+                    'name': att.display_name,
+                    'is_image': att.is_image,
+                    'is_pdf': att.is_pdf,
+                })
+        return items
+
     def __str__(self) -> str:
         return f"[{self.get_feedback_type_display()}] {self.title}"
+
+
+def _is_image_filename(filename: str) -> bool:
+    ext = str(filename or '').lower().rsplit('.', 1)[-1]
+    return ext in ('png', 'jpg', 'jpeg', 'webp', 'gif')
+
+
+class FeedbackAttachment(models.Model):
+    """Individual uploaded file attachment belonging to a PlatformFeedback report."""
+
+    feedback = models.ForeignKey(
+        PlatformFeedback,
+        on_delete=models.CASCADE,
+        related_name='attachments',
+    )
+    file = models.FileField(upload_to='feedback_attachments/%Y/%m/')
+    original_name = models.CharField(max_length=255, blank=True)
+    file_size = models.PositiveBigIntegerField(default=0)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['uploaded_at', 'id']
+        verbose_name = 'Feedback Attachment'
+        verbose_name_plural = 'Feedback Attachments'
+
+    @property
+    def display_name(self) -> str:
+        if self.original_name:
+            return self.original_name
+        return os.path.basename(self.file.name) if self.file else ''
+
+    @property
+    def is_image(self) -> bool:
+        return bool(self.file and _is_image_filename(self.file.name))
+
+    @property
+    def is_pdf(self) -> bool:
+        return bool(self.file and self.file.name.lower().endswith('.pdf'))
+
+    def __str__(self) -> str:
+        return f"Attachment for #{self.feedback_id}: {self.display_name}"
 
 
 class Contributor(models.Model):
@@ -1047,6 +1116,16 @@ def cleanup_user_profile_photo_on_delete(sender, instance, **kwargs):
     if instance.profile_photo and instance.profile_photo.name:
         try:
             instance.profile_photo.storage.delete(instance.profile_photo.name)
+        except Exception:
+            pass
+
+
+@receiver(post_delete, sender=FeedbackAttachment)
+def cleanup_feedback_attachment_on_delete(sender, instance, **kwargs):
+    """Ensure attachment file is removed from storage when FeedbackAttachment is deleted."""
+    if instance.file and instance.file.name:
+        try:
+            instance.file.storage.delete(instance.file.name)
         except Exception:
             pass
 

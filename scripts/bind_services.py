@@ -203,8 +203,9 @@ def apply_migrations():
     manage_py = os.path.join(PROJECT_ROOT, "manage.py")
     env = os.environ.copy()
     env["DJANGO_DEBUG"] = "True"
-    res = subprocess.run([python_exe, manage_py, "migrate", "--no-input"], cwd=PROJECT_ROOT, env=env)
-    return res.returncode == 0
+    res_default = subprocess.run([python_exe, manage_py, "migrate", "--database=default", "--no-input"], cwd=PROJECT_ROOT, env=env)
+    res_guest = subprocess.run([python_exe, manage_py, "migrate", "--database=guest_demo", "--no-input"], cwd=PROJECT_ROOT, env=env)
+    return res_default.returncode == 0 and res_guest.returncode == 0
 
 
 def bind_and_verify_all(pg_host=None, pg_port=None, redis_host=None, redis_port=None, daphne_port=8000, start_tunnel=True):
