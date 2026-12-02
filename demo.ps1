@@ -13,7 +13,7 @@
 #>
 
 param(
-    [int]$Port = 8000,
+    [int]$Port = 0,
     [switch]$ResetDemoData,
     [switch]$SkipInstall,
     [switch]$NoLaunch,
@@ -205,6 +205,21 @@ function Ensure-PostgreSqlOnline([string]$PgHost, [int]$PgPort) {
         throw "Remote PostgreSQL at $($PgHost):$($PgPort) is unreachable. Update DATABASE_URL in .env and try again."
     }
 
+    $pgDataDev = Join-Path $ScriptDir "pgdata_dev"
+    if ($PgPort -ne 5432 -and (Test-Path (Join-Path $pgDataDev "PG_VERSION"))) {
+        $pgCtl = (Get-ChildItem "C:\Program Files\PostgreSQL\*\bin\pg_ctl.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+        if ($pgCtl) {
+            Write-Step "POSTGRES" "Starting isolated dev cluster (pgdata_dev) on port $PgPort..." "Yellow"
+            $pgLog = Join-Path $ScriptDir "pg_dev.log"
+            & $pgCtl -D $pgDataDev -l $pgLog -o "-p $PgPort" start | Out-Null
+            Start-Sleep -Seconds 2
+            if (Test-TcpSocket $PgHost $PgPort) {
+                Write-Step "POSTGRES" "Isolated dev cluster responding on port $PgPort." "Green"
+                return $true
+            }
+        }
+    }
+
     $pgInfo = Get-PgInstallStatus
     if ($pgInfo.Services.Count -eq 0 -and -not $pgInfo.PsqlExe) {
         $installed = Install-PostgreSqlGuided
@@ -295,14 +310,22 @@ print("PROVISIONED")
 
 Write-Host ""
 Write-Host "======================================================================" -ForegroundColor Cyan
-Write-Host "   CAMPUS NEXUS - SELF-CONTAINED LOCALHOST DEMO BOOTSTRAP (PORT $Port)" -ForegroundColor Yellow
+Write-Host "   CAMPUS NEXUS - SELF-CONTAINED LOCALHOST DEMO BOOTSTRAP" -ForegroundColor Yellow
 Write-Host "======================================================================" -ForegroundColor Cyan
 
 # 1. Virtualenv & dependencies
 $PythonExe = Ensure-VenvAndDeps -RootDir $ScriptDir -SkipPip:$SkipInstall
 
-# 2. .env setup
-Ensure-EnvFile -RootDir $ScriptDir -VenvPython $PythonExe -TargetPort $Port
+# 2. .env setup & effective port resolution
+Ensure-EnvFile -RootDir $ScriptDir -VenvPython $PythonExe -TargetPort $(if ($Port -gt 0) { $Port } else { 8000 })
+if ($Port -le 0) {
+    if ($env:CAMPUS_APP_PORT -and [int]$env:CAMPUS_APP_PORT -gt 0) {
+        $Port = [int]$env:CAMPUS_APP_PORT
+    } else {
+        $Port = 8000
+    }
+}
+Write-Step "PORT" "Using localhost port $Port" "Cyan"
 
 # 3. Parse PostgreSQL connection details from .env
 $dbJson = & $PythonExe -c "
@@ -375,13 +398,14 @@ if ($NoLaunch) {
     exit 0
 }
 
-# 8. Check local port availability and start standalone Daphne on localhost:8000 (NO cloudflared)
+# 8. Check local port availability and start standalone Daphne (NO cloudflared)
 if (Test-TcpSocket "127.0.0.1" $Port 600) {
     throw "Port $Port on 127.0.0.1 is already in use. Stop the existing server or run with -Port <other>."
 }
 
-$redisOnline = Test-TcpSocket "127.0.0.1" 6379 400
-$channelNote = if ($redisOnline) { "RedisChannelLayer (127.0.0.1:6379)" } else { "InMemoryChannelLayer (no Redis needed)" }
+$redisInfo = (& $PythonExe -c "import os, json, urllib.parse; u = urllib.parse.urlparse(os.environ.get('REDIS_URL', 'redis://127.0.0.1:6379/0')); print(json.dumps({'host': u.hostname or '127.0.0.1', 'port': u.port or 6379}))") | ConvertFrom-Json
+$redisOnline = Test-TcpSocket $redisInfo.host ([int]$redisInfo.port) 400
+$channelNote = if ($redisOnline) { "RedisChannelLayer ($($redisInfo.host):$($redisInfo.port))" } else { "InMemoryChannelLayer (no Redis needed)" }
 
 Write-Host ""
 Write-Host "======================================================================" -ForegroundColor Green

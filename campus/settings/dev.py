@@ -31,6 +31,7 @@ if not SECRET_KEY or SECRET_KEY == 'insecure-dev-key-change-me':
 # If Redis is running on localhost:6379 or specified via REDIS_URL, activate RedisChannelLayer.
 # Otherwise, safely fallback to InMemoryChannelLayer for standalone dev.
 from campus.channel_layers import build_redis_channel_url
+import urllib.parse
 
 _redis_cache_url = os.environ.get('REDIS_URL', 'redis://127.0.0.1:6379/0')
 _redis_url = build_redis_channel_url(_redis_cache_url)
@@ -38,13 +39,16 @@ _use_redis = False
 
 try:
     import socket
+    _parsed_redis = urllib.parse.urlparse(_redis_cache_url)
+    _redis_host = _parsed_redis.hostname or '127.0.0.1'
+    _redis_port = int(_parsed_redis.port or 6379)
     _s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     _s.settimeout(0.1)
-    _s.connect(('127.0.0.1', 6379))
+    _s.connect((_redis_host, _redis_port))
     _s.close()
     _use_redis = True
 except Exception:
-    _use_redis = bool(os.environ.get('REDIS_URL'))
+    _use_redis = False
 
 if _use_redis:
     CHANNEL_LAYERS = {
@@ -128,9 +132,18 @@ _env_origins = os.environ.get('CSRF_TRUSTED_ORIGINS', '')
 if _env_origins:
     CSRF_TRUSTED_ORIGINS = [o.strip() for o in _env_origins.split(',') if o.strip()]
 else:
+    _app_port = os.environ.get('CAMPUS_APP_PORT', '').strip()
+    _extra_local_origins = (
+        [f'http://localhost:{_app_port}', f'http://127.0.0.1:{_app_port}']
+        if _app_port and _app_port not in ('8000', '8080')
+        else []
+    )
     CSRF_TRUSTED_ORIGINS = [
         'http://localhost:8000',
         'http://127.0.0.1:8000',
+        'http://localhost:8080',
+        'http://127.0.0.1:8080',
+        *_extra_local_origins,
         'http://*.local',
         'http://10.*',
         'http://172.16.*',
@@ -176,6 +189,17 @@ if (
 CSRF_COOKIE_SECURE = env.bool('DJANGO_CSRF_COOKIE_SECURE', default=False)
 SESSION_COOKIE_SECURE = env.bool('DJANGO_SESSION_COOKIE_SECURE', default=False)
 
+
+# Development passkey / WebAuthn origins (automatically include 8080 & custom CAMPUS_APP_PORT)
+_dev_port_webauthn = os.environ.get('CAMPUS_APP_PORT', '').strip() or '8080'
+WEBAUTHN_ALLOWED_ORIGINS = list(dict.fromkeys(
+    list(globals().get('WEBAUTHN_ALLOWED_ORIGINS', [])) + [
+        'http://localhost:8080',
+        'http://127.0.0.1:8080',
+        f'http://localhost:{_dev_port_webauthn}',
+        f'http://127.0.0.1:{_dev_port_webauthn}',
+    ]
+))
 
 # Development VAPID credentials for local push simulation
 VAPID_PUBLIC_KEY = os.environ.get('VAPID_PUBLIC_KEY', 'BLkZl62TuGdb1K6tKpBU7LRwlwSQ3I8xmSYphqq1jgqf6h2dIjF8Twv9T27OKuVKrxH6eAwiBUYheP661CgMjH8')

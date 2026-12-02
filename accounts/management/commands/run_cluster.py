@@ -22,6 +22,8 @@ class Command(BaseCommand):
         cpu_count = os.cpu_count() or 4
         default_workers = min(8, max(4, cpu_count // 2))
 
+        default_port = int(os.environ.get("CAMPUS_APP_PORT", "8000") or 8000)
+
         parser.add_argument(
             "-w",
             "--workers",
@@ -34,9 +36,9 @@ class Command(BaseCommand):
             "-p",
             "--port",
             type=int,
-            default=8000,
+            default=default_port,
             dest="port",
-            help="Public proxy port (default: 8000)",
+            help=f"Public proxy port (default: {default_port})",
         )
         parser.add_argument(
             "-b",
@@ -49,9 +51,9 @@ class Command(BaseCommand):
         parser.add_argument(
             "--base-port",
             type=int,
-            default=8001,
+            default=default_port + 1,
             dest="base_port",
-            help="Base port for Daphne worker processes (default: 8001)",
+            help=f"Base port for Daphne worker processes (default: {default_port + 1})",
         )
         parser.add_argument(
             "--early-launch",

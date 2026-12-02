@@ -6,7 +6,9 @@ and database migrations are up to date.
 """
 
 import argparse
+import glob
 import os
+import shutil
 import sys
 import socket
 import subprocess
@@ -15,6 +17,27 @@ import urllib.parse
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PROJECT_ROOT)
+
+
+def _load_dotenv_defaults():
+    env_path = os.path.join(PROJECT_ROOT, ".env")
+    if not os.path.isfile(env_path):
+        return
+    try:
+        with open(env_path, "r", encoding="utf-8") as fh:
+            for raw in fh:
+                line = raw.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip('"').strip("'")
+                os.environ.setdefault(k, v)
+    except Exception:
+        pass
+
+
+_load_dotenv_defaults()
 
 
 def check_socket(host: str, port: int, timeout: float = 1.5) -> bool:
@@ -71,6 +94,29 @@ def ensure_postgresql(host: str = None, port: int = None):
         return True
 
     if host in ("127.0.0.1", "localhost"):
+        pgdata_dev = os.path.join(PROJECT_ROOT, "pgdata_dev")
+        if int(port) != 5432 and os.path.isfile(os.path.join(pgdata_dev, "PG_VERSION")):
+            pg_ctl = shutil.which("pg_ctl")
+            if not pg_ctl:
+                matches = sorted(glob.glob(r"C:\Program Files\PostgreSQL\*\bin\pg_ctl.exe"), reverse=True)
+                pg_ctl = matches[0] if matches else None
+            if pg_ctl:
+                print(f"OFFLINE. Starting isolated dev cluster 'pgdata_dev' on port {port}...")
+                try:
+                    log_path = os.path.join(PROJECT_ROOT, "pg_dev.log")
+                    subprocess.run(
+                        [pg_ctl, "-D", pgdata_dev, "-l", log_path, "-o", f"-p {int(port)}", "start"],
+                        capture_output=True,
+                        text=True,
+                    )
+                    time.sleep(1.5)
+                    if check_socket(host, port):
+                        print(f"[POSTGRESQL] Isolated dev cluster responding on port {port} [OK]")
+                        return True
+                except Exception as exc:
+                    print(f"[POSTGRESQL] Failed to start isolated pgdata_dev: {exc}")
+            return False
+
         print("OFFLINE. Attempting to start Windows service 'postgresql-x64-18'...")
         try:
             res = subprocess.run(["net", "start", "postgresql-x64-18"], capture_output=True, text=True)
@@ -208,13 +254,20 @@ def apply_migrations():
     return res_default.returncode == 0 and res_guest.returncode == 0
 
 
-def bind_and_verify_all(pg_host=None, pg_port=None, redis_host=None, redis_port=None, daphne_port=8000, start_tunnel=True):
+def bind_and_verify_all(pg_host=None, pg_port=None, redis_host=None, redis_port=None, daphne_port=None, start_tunnel=True):
+    if daphne_port is None:
+        daphne_port = int(os.environ.get("CAMPUS_APP_PORT", "8000") or 8000)
     print("=" * 60)
     print(" Campus Nexus — Services & Infrastructure Health Check")
     print("=" * 60)
     pg_ok = ensure_postgresql(pg_host, pg_port)
     redis_ok = ensure_redis(redis_host, redis_port)
-    cf_ok = ensure_cloudflared(daphne_port) if start_tunnel else True
+    should_tunnel = (
+        start_tunnel
+        and int(daphne_port) == 8000
+        and os.environ.get("CAMPUS_NO_TUNNEL", "") not in ("1", "true", "True")
+    )
+    cf_ok = ensure_cloudflared(daphne_port) if should_tunnel else True
 
     if pg_ok:
         mig_ok = apply_migrations()
@@ -236,7 +289,7 @@ if __name__ == "__main__":
     parser.add_argument("--pg-port", type=int, default=None, help="PostgreSQL port")
     parser.add_argument("--redis-host", type=str, default=None, help="Redis host")
     parser.add_argument("--redis-port", type=int, default=None, help="Redis port")
-    parser.add_argument("--daphne-port", type=int, default=8000, help="Daphne port for cloudflared tunnel")
+    parser.add_argument("--daphne-port", type=int, default=int(os.environ.get("CAMPUS_APP_PORT", "8000") or 8000), help="Daphne port for cloudflared tunnel")
     parser.add_argument("--no-tunnel", action="store_true", help="Skip cloudflared tunnel start")
     args = parser.parse_args()
 

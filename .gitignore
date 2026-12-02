@@ -38,7 +38,8 @@ experiments/
 .idea/
 .vscode/
 
-# Local Dev Isolated Database Cluster
+# Local Dev Isolated Database Cluster & Port Profiles
 pgdata_dev/
 pg_dev.log
+scripts/launch_profiles.local.json
 

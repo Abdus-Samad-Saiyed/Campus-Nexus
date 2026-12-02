@@ -26,11 +26,20 @@ if (-not (Test-Path $PythonExe)) {
 }
 
 $ProfilesFile = Join-Path $ScriptDir "scripts\launch_profiles.json"
+$LocalProfilesFile = Join-Path $ScriptDir "scripts\launch_profiles.local.json"
+
+function Get-EffectiveProfilesPath {
+    if (Test-Path $LocalProfilesFile) {
+        return $LocalProfilesFile
+    }
+    return $ProfilesFile
+}
 
 function Get-ActiveProfile {
-    if (Test-Path $ProfilesFile) {
+    $effectiveFile = Get-EffectiveProfilesPath
+    if (Test-Path $effectiveFile) {
         try {
-            $data = Get-Content $ProfilesFile -Raw -Encoding UTF8 | ConvertFrom-Json
+            $data = Get-Content $effectiveFile -Raw -Encoding UTF8 | ConvertFrom-Json
             $activeName = $data.active_profile
             if ($data.profiles.$activeName) {
                 return @{
@@ -67,9 +76,10 @@ function Get-ActiveProfile {
 
 function Save-ActiveProfile([string]$profileKey, [PSCustomObject]$profileObj) {
     try {
+        $sourceFile = Get-EffectiveProfilesPath
         $data = $null
-        if (Test-Path $ProfilesFile) {
-            $data = Get-Content $ProfilesFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        if (Test-Path $sourceFile) {
+            $data = Get-Content $sourceFile -Raw -Encoding UTF8 | ConvertFrom-Json
         }
         if (-not $data) {
             $data = [PSCustomObject]@{
@@ -87,7 +97,7 @@ function Save-ActiveProfile([string]$profileKey, [PSCustomObject]$profileObj) {
             $data.profiles | Add-Member -MemberType NoteProperty -Name $profileKey -Value $profileObj
         }
         $json = $data | ConvertTo-Json -Depth 5
-        Set-Content -Path $ProfilesFile -Value $json -Encoding UTF8
+        Set-Content -Path $LocalProfilesFile -Value $json -Encoding UTF8
         return $true
     } catch {
         Write-Host "`n[WARNING] Could not save profile: $_" -ForegroundColor Yellow
@@ -314,13 +324,14 @@ function Switch-DeploymentProfile {
     Write-Host "              CAMPUS NEXUS  -  SWITCH DEPLOYMENT PROFILE" -ForegroundColor Yellow
     Write-Host "================================================================================" -ForegroundColor Cyan
 
-    if (-not (Test-Path $ProfilesFile)) {
+    $sourceFile = Get-EffectiveProfilesPath
+    if (-not (Test-Path $sourceFile)) {
         Write-Host "`nNo saved profiles file found." -ForegroundColor Yellow
         Start-Sleep -Seconds 1
         return
     }
 
-    $data = Get-Content $ProfilesFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    $data = Get-Content $sourceFile -Raw -Encoding UTF8 | ConvertFrom-Json
     $props = $data.profiles.PSObject.Properties | Select-Object -ExpandProperty Name
 
     Write-Host "`nAvailable deployment profiles:`n" -ForegroundColor White
@@ -340,7 +351,7 @@ function Switch-DeploymentProfile {
         $chosen = $map[$sel]
         $data.active_profile = $chosen
         $json = $data | ConvertTo-Json -Depth 5
-        Set-Content -Path $ProfilesFile -Value $json -Encoding UTF8
+        Set-Content -Path $LocalProfilesFile -Value $json -Encoding UTF8
         Write-Host "`nActivated profile '$chosen'!" -ForegroundColor Green
         Start-Sleep -Seconds 1
     }
@@ -406,7 +417,9 @@ function Main-Menu {
                 Select-ConsoleLogMode
                 $p = (Get-ActiveProfile).Data
                 $env:DATABASE_URL = "postgres://$($p.pg_user):$($p.pg_password)@$($p.pg_host):$($p.pg_port)/$($p.pg_db)"
+                $env:GUEST_DEMO_DATABASE_URL = "postgres://$($p.pg_user):$($p.pg_password)@$($p.pg_host):$($p.pg_port)/campus_guest_demo"
                 $env:REDIS_URL = "redis://$($p.redis_host):$($p.redis_port)/$($p.redis_db)?protocol=2&socket_timeout=15&socket_connect_timeout=5"
+                $env:CAMPUS_APP_PORT = "$($p.daphne_port)"
                 $env:DJANGO_DEBUG = if ($p.debug) { "True" } else { "False" }
 
                 Write-Host "`n[LAUNCH] Starting $($p.daphne_workers)-Worker Daphne Cluster on $($p.daphne_host):$($p.daphne_port)..." -ForegroundColor Green
@@ -422,7 +435,9 @@ function Main-Menu {
                 Select-ConsoleLogMode
                 $p = (Get-ActiveProfile).Data
                 $env:DATABASE_URL = "postgres://$($p.pg_user):$($p.pg_password)@$($p.pg_host):$($p.pg_port)/$($p.pg_db)"
+                $env:GUEST_DEMO_DATABASE_URL = "postgres://$($p.pg_user):$($p.pg_password)@$($p.pg_host):$($p.pg_port)/campus_guest_demo"
                 $env:REDIS_URL = "redis://$($p.redis_host):$($p.redis_port)/$($p.redis_db)?protocol=2&socket_timeout=15&socket_connect_timeout=5"
+                $env:CAMPUS_APP_PORT = "$($p.daphne_port)"
                 $env:DJANGO_DEBUG = "False"
 
                 Write-Host "`n[LAUNCH] Starting $($p.daphne_workers)-Worker Cluster with --early-launch on $($p.daphne_host):$($p.daphne_port)..." -ForegroundColor Green
@@ -434,7 +449,9 @@ function Main-Menu {
                 Select-ConsoleLogMode
                 $p = (Get-ActiveProfile).Data
                 $env:DATABASE_URL = "postgres://$($p.pg_user):$($p.pg_password)@$($p.pg_host):$($p.pg_port)/$($p.pg_db)"
+                $env:GUEST_DEMO_DATABASE_URL = "postgres://$($p.pg_user):$($p.pg_password)@$($p.pg_host):$($p.pg_port)/campus_guest_demo"
                 $env:REDIS_URL = "redis://$($p.redis_host):$($p.redis_port)/$($p.redis_db)?protocol=2&socket_timeout=15&socket_connect_timeout=5"
+                $env:CAMPUS_APP_PORT = "$($p.daphne_port)"
                 $env:DJANGO_DEBUG = "True"
 
                 Write-Host "`n[LAUNCH] Starting Single-Worker PostgreSQL Server on $($p.daphne_host):$($p.daphne_port)..." -ForegroundColor Green

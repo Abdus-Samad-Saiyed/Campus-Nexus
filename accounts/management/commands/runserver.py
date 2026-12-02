@@ -78,6 +78,8 @@ class Command(DaphneRunserverCommand):
         )
 
     def handle(self, *args, **options):
+        default_app_port = int(os.environ.get('CAMPUS_APP_PORT', '8000') or 8000)
+        self.default_port = str(default_app_port)
         workers = options.get('workers', 1)
         if options.get('database_url'):
             os.environ['DATABASE_URL'] = options['database_url']
@@ -87,7 +89,7 @@ class Command(DaphneRunserverCommand):
         if workers and workers > 1:
             addrport = options.get('addrport') or ''
             addr_val = options.get('addr') or '0.0.0.0'
-            port_val = options.get('port') or 8000
+            port_val = options.get('port') or default_app_port
             if addrport:
                 if ':' in addrport:
                     parts = addrport.split(':', 1)

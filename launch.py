@@ -23,6 +23,11 @@ sys.path.insert(0, PROJECT_ROOT)
 
 PYTHON_EXE = sys.executable
 PROFILES_FILE = os.path.join(PROJECT_ROOT, "scripts", "launch_profiles.json")
+LOCAL_PROFILES_FILE = os.path.join(PROJECT_ROOT, "scripts", "launch_profiles.local.json")
+
+
+def _effective_profiles_file() -> str:
+    return LOCAL_PROFILES_FILE if os.path.exists(LOCAL_PROFILES_FILE) else PROFILES_FILE
 
 
 def clear_screen():
@@ -70,9 +75,10 @@ def get_active_profile() -> Dict[str, Any]:
         "debug": False,
         "early_launch": False,
     }
-    if os.path.exists(PROFILES_FILE):
+    target_file = _effective_profiles_file()
+    if os.path.exists(target_file):
         try:
-            with open(PROFILES_FILE, "r", encoding="utf-8") as f:
+            with open(target_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
             active_name = data.get("active_profile", "production")
             if active_name in data.get("profiles", {}):
@@ -85,9 +91,10 @@ def get_active_profile() -> Dict[str, Any]:
 def save_active_profile(profile_key: str, profile_data: Dict[str, Any]) -> bool:
     try:
         data = {"active_profile": profile_key, "profiles": {}}
-        if os.path.exists(PROFILES_FILE):
+        source_file = _effective_profiles_file()
+        if os.path.exists(source_file):
             try:
-                with open(PROFILES_FILE, "r", encoding="utf-8") as f:
+                with open(source_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
             except Exception:
                 pass
@@ -95,7 +102,7 @@ def save_active_profile(profile_key: str, profile_data: Dict[str, Any]) -> bool:
         if "profiles" not in data:
             data["profiles"] = {}
         data["profiles"][profile_key] = profile_data
-        with open(PROFILES_FILE, "w", encoding="utf-8") as f:
+        with open(LOCAL_PROFILES_FILE, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
         return True
     except Exception as e:
@@ -297,12 +304,13 @@ def switch_deployment_profile():
     print("              CAMPUS NEXUS — SWITCH DEPLOYMENT PROFILE")
     print("=" * 80)
 
-    if not os.path.exists(PROFILES_FILE):
+    source_file = _effective_profiles_file()
+    if not os.path.exists(source_file):
         print("\nNo saved profiles file found.")
         time.sleep(1)
         return
 
-    with open(PROFILES_FILE, "r", encoding="utf-8") as f:
+    with open(source_file, "r", encoding="utf-8") as f:
         data = json.load(f)
 
     profiles = data.get("profiles", {})
@@ -320,7 +328,7 @@ def switch_deployment_profile():
     if sel in mapping:
         chosen = mapping[sel]
         data["active_profile"] = chosen
-        with open(PROFILES_FILE, "w", encoding="utf-8") as f:
+        with open(LOCAL_PROFILES_FILE, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
         print(f"\nActivated profile '{chosen}'!")
         time.sleep(1)
@@ -413,7 +421,9 @@ def main():
         if choice == "1":
             p = get_active_profile()["data"]
             env["DATABASE_URL"] = f"postgres://{p['pg_user']}:{p['pg_password']}@{p['pg_host']}:{p['pg_port']}/{p['pg_db']}"
+            env["GUEST_DEMO_DATABASE_URL"] = f"postgres://{p['pg_user']}:{p['pg_password']}@{p['pg_host']}:{p['pg_port']}/campus_guest_demo"
             env["REDIS_URL"] = f"redis://{p['redis_host']}:{p['redis_port']}/{p['redis_db']}?protocol=2&socket_timeout=15&socket_connect_timeout=5"
+            env["CAMPUS_APP_PORT"] = str(p["daphne_port"])
             env["DJANGO_DEBUG"] = "True" if p.get("debug") else "False"
             cmd = [PYTHON_EXE, manage_py, "runserver", f"{p['daphne_host']}:{p['daphne_port']}", "-w", str(p['daphne_workers'])]
             if p.get("early_launch"):
@@ -424,7 +434,9 @@ def main():
         elif choice == "2":
             p = get_active_profile()["data"]
             env["DATABASE_URL"] = f"postgres://{p['pg_user']}:{p['pg_password']}@{p['pg_host']}:{p['pg_port']}/{p['pg_db']}"
+            env["GUEST_DEMO_DATABASE_URL"] = f"postgres://{p['pg_user']}:{p['pg_password']}@{p['pg_host']}:{p['pg_port']}/campus_guest_demo"
             env["REDIS_URL"] = f"redis://{p['redis_host']}:{p['redis_port']}/{p['redis_db']}?protocol=2&socket_timeout=15&socket_connect_timeout=5"
+            env["CAMPUS_APP_PORT"] = str(p["daphne_port"])
             env["DJANGO_DEBUG"] = "False"
             cmd = [PYTHON_EXE, manage_py, "runserver", f"{p['daphne_host']}:{p['daphne_port']}", "-w", str(p['daphne_workers']), "--early-launch"]
             print(f"\n[LAUNCH] Starting {p['daphne_workers']}-Worker Cluster with --early-launch on {p['daphne_host']}:{p['daphne_port']}...")
@@ -433,7 +445,9 @@ def main():
         elif choice == "3":
             p = get_active_profile()["data"]
             env["DATABASE_URL"] = f"postgres://{p['pg_user']}:{p['pg_password']}@{p['pg_host']}:{p['pg_port']}/{p['pg_db']}"
+            env["GUEST_DEMO_DATABASE_URL"] = f"postgres://{p['pg_user']}:{p['pg_password']}@{p['pg_host']}:{p['pg_port']}/campus_guest_demo"
             env["REDIS_URL"] = f"redis://{p['redis_host']}:{p['redis_port']}/{p['redis_db']}?protocol=2&socket_timeout=15&socket_connect_timeout=5"
+            env["CAMPUS_APP_PORT"] = str(p["daphne_port"])
             env["DJANGO_DEBUG"] = "True"
             cmd = [PYTHON_EXE, manage_py, "runserver", f"{p['daphne_host']}:{p['daphne_port']}"]
             print(f"\n[LAUNCH] Starting Single-Worker PostgreSQL Server on {p['daphne_host']}:{p['daphne_port']} (Debug=True)...")
