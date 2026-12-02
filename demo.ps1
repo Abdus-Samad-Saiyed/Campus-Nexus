@@ -95,7 +95,7 @@ function Ensure-VenvAndDeps([string]$RootDir, [switch]$SkipPip) {
             throw "Python 3.12+ was not found on PATH. Install Python from https://www.python.org/downloads/ and re-run .\demo.ps1."
         }
         Write-Step "PYTHON" "Using $($sysPy.Exe) (Python $($sysPy.Version))" "DarkGray"
-        & $sysPy.Exe @($sysPy.PrefixArgs + @("-m", "venv", "venv"))
+        & $sysPy.Exe @($sysPy.PrefixArgs + @("-m", "venv", "venv")) | Out-Host
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path $venvPython)) {
             throw "Failed to create virtual environment at venv/."
         }
@@ -107,14 +107,14 @@ function Ensure-VenvAndDeps([string]$RootDir, [switch]$SkipPip) {
     if (-not $SkipPip) {
         $needsInstall = $true
         try {
-            & $venvPython -c "import django, daphne, psycopg, environ, PIL, webauthn" 2>$null
+            & $venvPython -c "import django, daphne, psycopg, environ, PIL, webauthn" 2>$null | Out-Null
             if ($LASTEXITCODE -eq 0) { $needsInstall = $false }
         } catch { }
 
         if ($needsInstall -or -not (Test-Path (Join-Path $RootDir "venv\.demo_deps_installed"))) {
             Write-Step "PIP" "Installing Python dependencies from requirements.txt..." "Yellow"
-            & $venvPython -m pip install --upgrade pip
-            & $venvPython -m pip install -r (Join-Path $RootDir "requirements.txt")
+            & $venvPython -m pip install --upgrade pip | Out-Host
+            & $venvPython -m pip install -r (Join-Path $RootDir "requirements.txt") | Out-Host
             if ($LASTEXITCODE -ne 0) {
                 throw "pip install -r requirements.txt failed."
             }
@@ -123,7 +123,7 @@ function Ensure-VenvAndDeps([string]$RootDir, [switch]$SkipPip) {
             Write-Step "PIP" "Required Python packages already installed." "Green"
         }
     }
-    return $venvPython
+    return [string]$venvPython
 }
 
 function Ensure-EnvFile([string]$RootDir, [string]$VenvPython, [int]$TargetPort) {
@@ -142,7 +142,7 @@ function Ensure-EnvFile([string]$RootDir, [string]$VenvPython, [int]$TargetPort)
         if ($TargetPort -ne 8000) {
             $content = $content -replace "WEBAUTHN_ALLOWED_ORIGINS=.*", "WEBAUTHN_ALLOWED_ORIGINS=http://localhost:$TargetPort,http://127.0.0.1:$TargetPort"
         }
-        Set-Content -Path $envPath -Value $content -Encoding UTF8
+        [System.IO.File]::WriteAllText($envPath, $content, (New-Object System.Text.UTF8Encoding $false))
         Write-Step "ENV" "Generated .env with localhost PostgreSQL settings and fresh DJANGO_SECRET_KEY." "Green"
     } else {
         Write-Step "ENV" "Using existing .env configuration." "Green"
@@ -186,7 +186,7 @@ function Install-PostgreSqlGuided {
     }
 
     Write-Step "POSTGRES" "Installing PostgreSQL via winget (follow any installer prompt)..." "Cyan"
-    & $winget.Source install -e --id PostgreSQL.PostgreSQL --accept-source-agreements --accept-package-agreements
+    & $winget.Source install -e --id PostgreSQL.PostgreSQL --accept-source-agreements --accept-package-agreements | Out-Host
     if ($LASTEXITCODE -ne 0) {
         Write-Host "  winget PostgreSQL installation did not complete cleanly (exit code $LASTEXITCODE)." -ForegroundColor Red
         return $false
