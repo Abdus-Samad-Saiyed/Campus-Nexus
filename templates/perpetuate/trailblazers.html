@@ -1,0 +1,90 @@
+{% extends 'perpetuate/base.html' %}
+
+{% block perpetuate_content %}
+<div class="row g-4">
+    <!-- Individual Top Trailblazers Hall of Fame -->
+    <div class="col-lg-8">
+        <div class="perp-surface p-3 p-md-4 rounded-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 pb-2 border-bottom border-secondary border-opacity-25">
+                <div>
+                    <h5 class="fw-bold perp-heading mb-0">
+                        <i class="bi bi-trophy-fill perp-accent-amber me-2"></i>Top Trailblazers
+                    </h5>
+                    <p class="small perp-muted mb-0">
+                        Named student contributors leaving lasting academic footprints (anonymous posts excluded).
+                    </p>
+                </div>
+                <span class="badge bg-success-subtle text-success border border-success-subtle">{{ total_active }} Total Footprints</span>
+            </div>
+
+            {% if trailblazers %}
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr class="small perp-muted border-bottom border-secondary border-opacity-25">
+                                <th>#</th>
+                                <th>Contributor</th>
+                                <th>Branch / Batch</th>
+                                <th class="text-end">Uploads</th>
+                                <th class="text-end">Likes</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in trailblazers %}
+                                <tr class="border-bottom border-secondary border-opacity-10">
+                                    <td class="fw-bold {% if row.rank <= 3 %}perp-accent-amber{% else %}perp-muted{% endif %}">
+                                        #{{ row.rank }}
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold perp-heading">{{ row.display_name }}</div>
+                                        <div class="small perp-muted" style="font-size: 0.75rem;">{{ row.enrollment_number }}</div>
+                                    </td>
+                                    <td class="small perp-muted">
+                                        {{ row.branch }}{% if row.joining_year %} &middot; {{ row.joining_year }}{% endif %}
+                                    </td>
+                                    <td class="text-end fw-bold perp-accent">{{ row.total_uploads }}</td>
+                                    <td class="text-end perp-heading">{{ row.total_likes }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="small perp-muted mb-0">Be the first named student contributor to claim #1 on the Hall of Fame!</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Year-Wise Cohort Contribution Tally (Includes Anonymous Posts!) -->
+    <div class="col-lg-4">
+        <div class="perp-surface p-3 p-md-4 rounded-4">
+            <h6 class="fw-bold perp-heading mb-1">
+                <i class="bi bi-mortarboard-fill perp-accent me-1.5"></i>Batch Year Legacy
+            </h6>
+            <p class="small perp-muted mb-3">
+                Combined senior cohort tally including both named and anonymous contributions ({{ total_anon }} anonymous).
+            </p>
+
+            {% if batch_stats %}
+                <div class="d-flex flex-column gap-2.5">
+                    {% for b in batch_stats %}
+                        <div class="perp-surface-subtle p-3 rounded-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="fw-bold perp-heading">Batch {{ b.contributor_joining_year }}</span>
+                                <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                    {{ b.total_uploads }} footprint{{ b.total_uploads|pluralize }}
+                                </span>
+                            </div>
+                            <div class="small perp-muted">
+                                {{ b.named_uploads }} named &middot; {{ b.anonymous_uploads }} anonymous &middot; {{ b.total_likes }} total likes
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="small perp-muted mb-0">No batch statistics recorded yet.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,79 @@
+{% extends 'perpetuate/base.html' %}
+
+{% block perpetuate_content %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="perp-surface p-3 p-md-4 rounded-4 mb-3">
+            <h5 class="fw-bold perp-heading mb-1">
+                <i class="bi bi-tags-fill perp-accent me-2"></i>Propose a Subject Alias
+            </h5>
+            <p class="small perp-muted mb-3">
+                Help peers find courses by campus nicknames (like <code>DAA</code>, <code>TOC</code>, <code>DELD</code>). Aliases cannot overlap across subjects and require admin approval.
+            </p>
+
+            <form method="post" class="d-flex flex-column gap-3">
+                {% csrf_token %}
+                <div>
+                    <label class="form-label small fw-semibold perp-heading">Canonical Course</label>
+                    {{ form.subject }}
+                </div>
+                <div>
+                    <label class="form-label small fw-semibold perp-heading">Proposed Alias / Nickname</label>
+                    {{ form.alias }}
+                    {% if form.alias.errors %}
+                        <div class="text-danger small mt-1">{{ form.alias.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+                <button type="submit" class="btn btn-green fw-semibold">Submit for Admin Review</button>
+            </form>
+        </div>
+
+        {% if my_proposals %}
+            <div class="perp-surface p-3 rounded-4">
+                <h6 class="fw-bold perp-heading small text-uppercase mb-2">Your Proposals</h6>
+                <div class="d-flex flex-column gap-2">
+                    {% for p in my_proposals %}
+                        <div class="perp-surface-subtle p-2 rounded-3 d-flex justify-content-between align-items-center small">
+                            <div>
+                                <strong class="perp-heading">{{ p.alias }}</strong> &rarr; {{ p.subject.code }}
+                            </div>
+                            <span class="badge {% if p.status == 'APPROVED' %}bg-success{% elif p.status == 'PENDING' %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+                                {{ p.status }}
+                            </span>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    <div class="col-lg-7">
+        <div class="perp-surface p-3 p-md-4 rounded-4">
+            <h6 class="fw-bold perp-heading mb-3">
+                Active Canonical Aliases ({{ approved_aliases|length }})
+            </h6>
+            <div class="row g-2">
+                {% for al in approved_aliases %}
+                    <div class="col-12 col-sm-6">
+                        <div class="perp-surface-subtle p-2.5 rounded-3 d-flex justify-content-between align-items-center gap-2">
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">{{ al.alias }}</span>
+                            <span class="small perp-muted text-truncate" title="{{ al.subject.code }} — {{ al.subject.title }}">
+                                {{ al.subject.code }} &middot; {{ al.subject.title }}
+                            </span>
+                        </div>
+                    </div>
+                {% empty %}
+                    <div class="col-12 small perp-muted">No aliases active yet.</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('form .form-control, form .form-select').forEach(el => {
+        el.classList.add('perp-input');
+    });
+});
+</script>
+{% endblock %}

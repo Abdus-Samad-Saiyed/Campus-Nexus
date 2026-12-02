@@ -101,6 +101,11 @@
                                         <i class="bi bi-info-circle"></i>
                                         <span>Overview</span>
                                     </a>
+                                {% elif svc.id == 'perpetuate' %}
+                                    <a href="{% url 'perpetuate:trailblazers' %}" class="btn btn-dark-custom d-inline-flex align-items-center justify-content-center gap-1" title="Trailblazers">
+                                        <i class="bi bi-trophy"></i>
+                                        <span>Trailblazers</span>
+                                    </a>
                                 {% endif %}
                             </div>
                         {% else %}

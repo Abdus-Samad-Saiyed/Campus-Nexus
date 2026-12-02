@@ -276,6 +276,14 @@ class Command(BaseCommand):
             )
         self._seed_feedback(debug_users, matrix_users)
 
+        try:
+            from perpetuate.management.commands.seed_curriculum import seed_curriculum_data
+            from perpetuate.management.commands.seed_lore_archive import seed_lore_data
+            seed_curriculum_data(using="default")
+            seed_lore_data(using="default")
+        except Exception as exc:
+            self.stdout.write(self.style.WARNING(f"[DEMO SEED] Perpetuate seed skipped: {exc}"))
+
         ensure_guest_demo_user("default")
         try:
             ensure_guest_demo_user("guest_demo")

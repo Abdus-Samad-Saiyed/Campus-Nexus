@@ -51,6 +51,27 @@ SERVICE_CATALOGUE: List[Dict[str, Any]] = [
             "Transparent peer exit reviews & stay feedback",
         ],
     },
+    {
+        "id": "perpetuate",
+        "slug": "perpetuate",
+        "name": "PERPETUATE",
+        "tagline": "Academic Legacy, PYQs & Study Archive",
+        "description": "Preserve past question papers, lecture notes, quizzes, and references organized across all NIT Srinagar branches, semesters, and electives.",
+        "icon": "bi-journals",
+        "route_name": "perpetuate:archive_index",
+        "url": "/perpetuate/",
+        "is_active": True,
+        "status_badge": "Live",
+        "badge_class": "badge-open",
+        "requires_auth": False,
+        "features": [
+            "Canonical 2023-onwards curriculum & alias search",
+            "PYQs (MidSem, EndSem, Quiz), Notes & Electives vault",
+            "100 MB SHA-256 deduplicated uploads & Google Drive links",
+            "Personal Starred, Read Later & custom study lists",
+            "Hall of Fame Trailblazers & batch-year footprints",
+        ],
+    },
 ]
 
 

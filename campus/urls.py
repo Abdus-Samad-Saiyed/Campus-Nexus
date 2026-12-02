@@ -179,6 +179,18 @@ def serve_protected_media(request, path):
     if is_guest_demo(request):
         return HttpResponseForbidden("Access to student media is strictly prohibited in Guest Demo Mode.")
 
+    if normalized_rel.startswith('perpetuate_files/'):
+        if not request.user.is_authenticated or is_guest_demo(request.user):
+            return HttpResponseForbidden("Student authentication required for PERPETUATE archive files.")
+        from perpetuate.models import ResourceAttachment
+        has_active_ref = ResourceAttachment.objects.filter(
+            stored_file__file=normalized_rel,
+            resource__status__in=('ACTIVE', 'FLAGGED'),
+        ).exists()
+        if not (has_active_ref or request.user.is_staff or request.user.is_superuser):
+            return HttpResponseForbidden("This PERPETUATE file is unavailable or has been removed.")
+        return FileResponse(open(full_path, 'rb'))
+
     # Sensitive non-profile media (e.g. ID verification cards) requires verified student or staff
     if not (request.user.is_staff or getattr(request.user, 'verified', False) or getattr(settings, 'EARLY_LAUNCH_MODE', False)):
         return HttpResponseForbidden("Verified student authentication required.")
@@ -330,6 +342,10 @@ urlpatterns = [
     path('stays/my/', RedirectView.as_view(url='/accommodate/my-groups/', permanent=False), name='stays_my_redirect'),
     path('stays/', RedirectView.as_view(url='/accommodate/', permanent=False), name='stays_redirect'),
     path('accommodate/', include('accommodate.urls', namespace='accommodate')),
+
+    # Perpetuate app (academic legacy & study vault) & clean alias
+    path('lore/', RedirectView.as_view(url='/perpetuate/', permanent=False), name='lore_redirect'),
+    path('perpetuate/', include('perpetuate.urls', namespace='perpetuate')),
 ]
 
 

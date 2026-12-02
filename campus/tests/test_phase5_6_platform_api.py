@@ -57,6 +57,7 @@ class Phase5PlatformShellWatermarkTests(TestCase):
         ids = [s["id"] for s in services]
         self.assertIn("coordinate", ids)
         self.assertIn("accommodate", ids)
+        self.assertIn("perpetuate", ids)
 
         for s in services:
             self.assertIn("name", s)
@@ -68,10 +69,11 @@ class Phase5PlatformShellWatermarkTests(TestCase):
     def test_service_catalogue_active_filter(self):
         """Only live services have is_active=True."""
         active = get_active_services()
-        self.assertEqual(len(active), 2)
+        self.assertEqual(len(active), 3)
         active_ids = [s["id"] for s in active]
         self.assertIn("coordinate", active_ids)
         self.assertIn("accommodate", active_ids)
+        self.assertIn("perpetuate", active_ids)
 
     def test_server_authoritative_gateway_active_service(self):
         """Active service route redirects to service entry point."""

@@ -438,6 +438,51 @@
         </div>
     </div>
 
+    <!-- Perpetuate Operational Overview Row -->
+    <div class="glass p-4 mb-4 border-success-subtle">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div>
+                <h5 class="fw-bold text-white mb-0">
+                    <i class="bi bi-journals text-success me-2"></i>PERPETUATE Academic Archive
+                </h5>
+                <span class="text-secondary small">PYQs, notes, canonical subject aliases, miscellaneous triage &amp; content moderation</span>
+            </div>
+            <a href="{% url 'perpetuate:moderation' %}" class="btn btn-outline-warning btn-sm">
+                <i class="bi bi-shield-check me-1"></i> Open Moderator Desk
+            </a>
+        </div>
+        <div class="row g-3">
+            <div class="col-sm-6 col-lg-3">
+                <div class="p-3 rounded bg-black bg-opacity-30 border border-secondary">
+                    <span class="text-secondary small fw-semibold text-uppercase d-block mb-1">Active Footprints</span>
+                    <div class="fs-4 fw-bold text-white">{{ total_perpetuate_resources }}</div>
+                    <span class="text-secondary small">{{ total_perpetuate_stored_files }} unique SHA-256 blobs</span>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="p-3 rounded bg-black bg-opacity-30 border border-secondary">
+                    <span class="text-secondary small fw-semibold text-uppercase d-block mb-1">Pending Aliases</span>
+                    <div class="fs-4 fw-bold {% if pending_perpetuate_aliases %}text-warning{% else %}text-white{% endif %}">{{ pending_perpetuate_aliases }}</div>
+                    <span class="text-secondary small">Awaiting uniqueness review</span>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="p-3 rounded bg-black bg-opacity-30 border border-secondary">
+                    <span class="text-secondary small fw-semibold text-uppercase d-block mb-1">Misc Triage Queue</span>
+                    <div class="fs-4 fw-bold {% if misc_perpetuate_resources %}text-info{% else %}text-white{% endif %}">{{ misc_perpetuate_resources }}</div>
+                    <span class="text-secondary small">Needs canonical subject</span>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-3">
+                <div class="p-3 rounded bg-black bg-opacity-30 border border-secondary">
+                    <span class="text-secondary small fw-semibold text-uppercase d-block mb-1">Open Reports</span>
+                    <div class="fs-4 fw-bold {% if open_perpetuate_reports %}text-danger{% else %}text-success{% endif %}">{{ open_perpetuate_reports }}</div>
+                    <span class="text-secondary small">Illicit / broken alerts</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Graphical Representations: Interactive Charts Row 1 -->
     <div class="row g-4 mb-4">
         <!-- Chart 1: Activity Trend Matching Window -->

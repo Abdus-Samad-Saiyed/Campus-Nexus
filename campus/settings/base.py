@@ -81,6 +81,7 @@ INSTALLED_APPS = [
     # Local
     'coordinate',
     'accommodate',
+    'perpetuate',
 ]
 
 

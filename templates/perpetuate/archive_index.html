@@ -1,0 +1,292 @@
+{% extends 'perpetuate/base.html' %}
+
+{% block perpetuate_content %}
+{% if not has_full_access %}
+<!-- Public & Guest Demo Lure Banner (Strict Top-10 Preview) -->
+<div class="perp-surface p-3 p-md-4 rounded-4 mb-4">
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+        <div>
+            <span class="badge bg-warning-subtle text-warning border border-warning-subtle mb-2">
+                <i class="bi bi-lock-fill me-1"></i> Preview Showcase · Top 10 Popular Resources
+            </span>
+            <h5 class="fw-bold perp-heading mb-1">
+                Explore NIT Srinagar's Most-Liked Study Vault
+            </h5>
+            <p class="perp-muted small mb-0">
+                Showing the top 10 of <strong>{{ total_active_count }}</strong> archived footprints across <strong>{{ total_subjects_count }}</strong> subjects.
+                {% if is_demo_visitor %}
+                    Guest Demo mode shows only the preview deck — sign up or sign in as an NIT Srinagar student to unlock search, all semesters &amp; electives, downloads, study lists, and contributing.
+                {% else %}
+                    Sign in or register as a student to unlock full search, branch/semester filters, file downloads, study lists, and contributions.
+                {% endif %}
+            </p>
+            {% if attempted_unlock %}
+                <div class="small text-warning fw-semibold mt-2">
+                    <i class="bi bi-info-circle me-1"></i> Search and filters are locked until you sign in with a student account.
+                </div>
+            {% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-2 flex-shrink-0">
+            <a href="{% url 'login' %}?next={{ request.path|urlencode }}" class="btn btn-green fw-semibold px-3">
+                <i class="bi bi-box-arrow-in-right me-1"></i> Sign In to Unlock
+            </a>
+            <a href="{% url 'apply_account' %}" class="btn btn-dark-custom px-3">
+                <i class="bi bi-person-plus-fill me-1"></i> Register Student ID
+            </a>
+        </div>
+    </div>
+
+    <!-- Locked Search Lure Strip -->
+    <div class="mt-3 pt-3 border-top border-secondary border-opacity-25">
+        <a href="{% url 'login' %}?next={{ request.path|urlencode }}" class="text-decoration-none d-block">
+            <div class="input-group">
+                <span class="input-group-text perp-input"><i class="bi bi-lock-fill text-warning"></i></span>
+                <input type="text" class="form-control perp-input" readonly value="Search by DAA, DBMS, TOC, CST306, Applied Statistics... (Sign in to unlock)" aria-label="Search locked preview">
+                <span class="btn btn-dark-custom">Unlock Search</span>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- Public Top 10 Results Deck -->
+<div id="resourceResultsContainer">
+    {% include 'perpetuate/partials/resource_results.html' %}
+</div>
+
+{% else %}
+<!-- ======================================================================= -->
+<!-- FULL AUTHENTICATED STUDENT EXPERIENCE (Mobile + Laptop Optimized)        -->
+<!-- ======================================================================= -->
+
+<!-- Mobile Sticky Compact Search & Filter Trigger (hidden on Laptop >= 992px) -->
+<div class="d-lg-none mb-3">
+    <form id="mobileSearchForm"
+          hx-get="{% url 'perpetuate:archive_index' %}"
+          hx-target="#resourceResultsContainer"
+          hx-trigger="submit, keyup changed delay:350ms from:#mobileSearchInput"
+          hx-push-url="true"
+          class="perp-surface p-2.5 rounded-3">
+        <div class="input-group input-group-sm mb-2">
+            <span class="input-group-text perp-input"><i class="bi bi-search perp-accent"></i></span>
+            <input type="text" id="mobileSearchInput" name="q" value="{{ search_query }}"
+                   class="form-control perp-input" placeholder="Search DAA, DBMS, TOC, CST306...">
+            <button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileFiltersDrawer" aria-controls="mobileFiltersDrawer">
+                <i class="bi bi-sliders"></i> Filters
+            </button>
+        </div>
+        <!-- Mobile Horizontal Quick Chips -->
+        <div class="d-flex gap-1.5 overflow-x-auto perp-scroller pb-0.5">
+            <a href="{% url 'perpetuate:archive_index' %}" class="btn btn-sm rounded-pill perp-chip {% if not selected_mode and not selected_type and not selected_exam %}active{% endif %}">All</a>
+            <a href="?type=PYQ" class="btn btn-sm rounded-pill perp-chip {% if selected_type == 'PYQ' %}active{% endif %}">PYQs</a>
+            <a href="?exam=MIDSEM" class="btn btn-sm rounded-pill perp-chip {% if selected_exam == 'MIDSEM' %}active{% endif %}">MidSem</a>
+            <a href="?exam=ENDSEM" class="btn btn-sm rounded-pill perp-chip {% if selected_exam == 'ENDSEM' %}active{% endif %}">EndSem</a>
+            <a href="?exam=QUIZ" class="btn btn-sm rounded-pill perp-chip {% if selected_exam == 'QUIZ' %}active{% endif %}">Quizzes</a>
+            <a href="?mode=electives" class="btn btn-sm rounded-pill perp-chip {% if selected_mode == 'electives' %}active{% endif %}">Electives</a>
+            <a href="?type=NOTES" class="btn btn-sm rounded-pill perp-chip {% if selected_type == 'NOTES' %}active{% endif %}">Notes</a>
+            <a href="?mode=misc" class="btn btn-sm rounded-pill perp-chip {% if selected_mode == 'misc' %}active{% endif %}">Misc</a>
+        </div>
+    </form>
+</div>
+
+<div class="row g-4">
+    <!-- Laptop Sticky Left Filter Rail (>= 992px) -->
+    <div class="col-lg-3 d-none d-lg-block">
+        <div class="perp-surface p-3 rounded-4 position-sticky" style="top: 84px;">
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-secondary border-opacity-25">
+                <span class="small text-uppercase fw-bold perp-heading">
+                    <i class="bi bi-funnel-fill perp-accent me-1"></i> Filter Archive
+                </span>
+                <a href="{% url 'perpetuate:archive_index' %}" class="small text-decoration-none perp-muted">Reset</a>
+            </div>
+
+            <form id="desktopFilterForm"
+                  hx-get="{% url 'perpetuate:archive_index' %}"
+                  hx-target="#resourceResultsContainer"
+                  hx-trigger="change, submit, keyup changed delay:350ms from:#desktopSearchInput"
+                  hx-push-url="true"
+                  class="d-flex flex-column gap-3">
+                <div>
+                    <label for="desktopSearchInput" class="form-label small fw-semibold perp-muted mb-1">Subject, Code or Alias</label>
+                    <input type="text" id="desktopSearchInput" name="q" value="{{ search_query }}"
+                           class="form-control form-control-sm perp-input"
+                           placeholder="e.g. DAA, TOC, CST306...">
+                </div>
+
+                <div>
+                    <label for="desktopSort" class="form-label small fw-semibold perp-muted mb-1">Sort Results</label>
+                    <select id="desktopSort" name="sort" class="form-select form-select-sm perp-input">
+                        {% for val, lbl in sort_choices %}
+                            <option value="{{ val }}" {% if selected_sort == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div>
+                    <label for="desktopMode" class="form-label small fw-semibold perp-muted mb-1">Curriculum Scope</label>
+                    <select id="desktopMode" name="mode" class="form-select form-select-sm perp-input">
+                        <option value="">All Courses &amp; Electives</option>
+                        <option value="core" {% if selected_mode == 'core' %}selected{% endif %}>Core / Semester Bound</option>
+                        <option value="electives" {% if selected_mode == 'electives' %}selected{% endif %}>Electives Only (Unbound)</option>
+                        <option value="misc" {% if selected_mode == 'misc' %}selected{% endif %}>Miscellaneous Queue</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label for="desktopBranch" class="form-label small fw-semibold perp-muted mb-1">Branch</label>
+                    <select id="desktopBranch" name="branch" class="form-select form-select-sm perp-input">
+                        <option value="">All Branches</option>
+                        {% for code, label in branch_choices %}
+                            <option value="{{ code }}" {% if selected_branch == code %}selected{% endif %}>{{ code }} — {{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="row g-2">
+                    <div class="col-6">
+                        <label for="desktopYear" class="form-label small fw-semibold perp-muted mb-1">Year</label>
+                        <select id="desktopYear" name="year" class="form-select form-select-sm perp-input">
+                            <option value="">Any</option>
+                            <option value="1" {% if selected_year == '1' %}selected{% endif %}>1st Year</option>
+                            <option value="2" {% if selected_year == '2' %}selected{% endif %}>2nd Year</option>
+                            <option value="3" {% if selected_year == '3' %}selected{% endif %}>3rd Year</option>
+                            <option value="4" {% if selected_year == '4' %}selected{% endif %}>4th Year</option>
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label for="desktopSem" class="form-label small fw-semibold perp-muted mb-1">Semester</label>
+                        <select id="desktopSem" name="sem" class="form-select form-select-sm perp-input">
+                            <option value="">Any</option>
+                            {% for s in "12345678"|make_list %}
+                                <option value="{{ s }}" {% if selected_sem == s %}selected{% endif %}>Sem {{ s }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="desktopType" class="form-label small fw-semibold perp-muted mb-1">Material Type</label>
+                    <select id="desktopType" name="type" class="form-select form-select-sm perp-input">
+                        <option value="">All Materials</option>
+                        {% for val, lbl in type_choices %}
+                            <option value="{{ val }}" {% if selected_type == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div>
+                    <label for="desktopExam" class="form-label small fw-semibold perp-muted mb-1">Exam Tag</label>
+                    <select id="desktopExam" name="exam" class="form-select form-select-sm perp-input">
+                        <option value="">All Exams</option>
+                        {% for val, lbl in exam_choices %}
+                            <option value="{{ val }}" {% if selected_exam == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-sm btn-green w-100 mt-1">
+                    <i class="bi bi-search me-1"></i> Apply Filters
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Main Resource Results Deck -->
+    <div class="col-lg-9">
+        <div id="resourceResultsContainer">
+            {% include 'perpetuate/partials/resource_results.html' %}
+        </div>
+    </div>
+</div>
+
+<!-- Mobile Offcanvas Full Filters Drawer -->
+<div class="offcanvas offcanvas-bottom rounded-top-4 perp-surface" tabindex="-1" id="mobileFiltersDrawer" aria-labelledby="mobileFiltersLabel" style="height: 82vh;">
+    <div class="offcanvas-header border-bottom border-secondary border-opacity-25">
+        <h6 class="offcanvas-title fw-bold perp-heading" id="mobileFiltersLabel">
+            <i class="bi bi-funnel-fill perp-accent me-1"></i> Filter &amp; Sort Resources
+        </h6>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body">
+        <form method="get" action="{% url 'perpetuate:archive_index' %}" class="d-flex flex-column gap-3">
+            <div>
+                <label class="form-label small fw-semibold perp-muted">Search Subject / Code / Alias</label>
+                <input type="text" name="q" value="{{ search_query }}" class="form-control perp-input" placeholder="e.g. DAA, OS, Applied Statistics...">
+            </div>
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="form-label small fw-semibold perp-muted">Sort By</label>
+                    <select name="sort" class="form-select perp-input">
+                        {% for val, lbl in sort_choices %}
+                            <option value="{{ val }}" {% if selected_sort == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label small fw-semibold perp-muted">Scope</label>
+                    <select name="mode" class="form-select perp-input">
+                        <option value="">All</option>
+                        <option value="core" {% if selected_mode == 'core' %}selected{% endif %}>Core</option>
+                        <option value="electives" {% if selected_mode == 'electives' %}selected{% endif %}>Electives</option>
+                        <option value="misc" {% if selected_mode == 'misc' %}selected{% endif %}>Misc</option>
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label class="form-label small fw-semibold perp-muted">Branch</label>
+                <select name="branch" class="form-select perp-input">
+                    <option value="">All Branches</option>
+                    {% for code, label in branch_choices %}
+                        <option value="{{ code }}" {% if selected_branch == code %}selected{% endif %}>{{ code }} — {{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="form-label small fw-semibold perp-muted">Year</label>
+                    <select name="year" class="form-select perp-input">
+                        <option value="">Any Year</option>
+                        <option value="1" {% if selected_year == '1' %}selected{% endif %}>1st Year</option>
+                        <option value="2" {% if selected_year == '2' %}selected{% endif %}>2nd Year</option>
+                        <option value="3" {% if selected_year == '3' %}selected{% endif %}>3rd Year</option>
+                        <option value="4" {% if selected_year == '4' %}selected{% endif %}>4th Year</option>
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label small fw-semibold perp-muted">Semester</label>
+                    <select name="sem" class="form-select perp-input">
+                        <option value="">Any Sem</option>
+                        {% for s in "12345678"|make_list %}
+                            <option value="{{ s }}" {% if selected_sem == s %}selected{% endif %}>Sem {{ s }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="row g-2">
+                <div class="col-6">
+                    <label class="form-label small fw-semibold perp-muted">Material Type</label>
+                    <select name="type" class="form-select perp-input">
+                        <option value="">All</option>
+                        {% for val, lbl in type_choices %}
+                            <option value="{{ val }}" {% if selected_type == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-6">
+                    <label class="form-label small fw-semibold perp-muted">Exam Tag</label>
+                    <select name="exam" class="form-select perp-input">
+                        <option value="">All</option>
+                        {% for val, lbl in exam_choices %}
+                            <option value="{{ val }}" {% if selected_exam == val %}selected{% endif %}>{{ lbl }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="d-flex gap-2 mt-2">
+                <a href="{% url 'perpetuate:archive_index' %}" class="btn btn-dark-custom w-50">Reset</a>
+                <button type="submit" class="btn btn-green w-50">Apply</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

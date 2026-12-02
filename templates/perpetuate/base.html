@@ -1,0 +1,172 @@
+{% extends 'base.html' %}
+
+{% block title %}PERPETUATE — Academic Legacy & PYQ Archive | Campus Nexus{% endblock %}
+
+{% block extra_css %}
+<style>
+    .perp-surface {
+        background: rgba(15, 23, 42, 0.58);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+    }
+    .perp-surface-subtle {
+        background: rgba(15, 23, 42, 0.36);
+        border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .perp-card {
+        background: rgba(15, 23, 42, 0.65);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .perp-card:hover {
+        transform: translateY(-2px);
+        border-color: rgba(16, 185, 129, 0.45);
+        box-shadow: 0 12px 26px rgba(2, 6, 23, 0.35);
+    }
+    .perp-input {
+        background-color: rgba(2, 6, 23, 0.55) !important;
+        border-color: rgba(148, 163, 184, 0.28) !important;
+        color: #f8fafc !important;
+    }
+    .perp-input::placeholder {
+        color: #94a3b8;
+    }
+    .perp-chip {
+        background: rgba(15, 23, 42, 0.65);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        color: #e2e8f0;
+        white-space: nowrap;
+    }
+    .perp-chip.active, .perp-chip:hover {
+        background: rgba(16, 185, 129, 0.18);
+        border-color: #10b981;
+        color: #34d399;
+    }
+    .perp-heading { color: #f8fafc; }
+    .perp-muted { color: #94a3b8; }
+    .perp-accent { color: #34d399; }
+    .perp-accent-amber { color: #fbbf24; }
+    .perp-accent-cyan { color: #38bdf8; }
+    .perp-scroller {
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+    .perp-scroller::-webkit-scrollbar { display: none; }
+
+    [data-bs-theme="light"] .perp-surface {
+        background: #ffffff;
+        border-color: #cbd5e1;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+    }
+    [data-bs-theme="light"] .perp-surface-subtle {
+        background: #f8fafc;
+        border-color: #cbd5e1;
+    }
+    [data-bs-theme="light"] .perp-card {
+        background: #ffffff;
+        border-color: #cbd5e1;
+        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    }
+    [data-bs-theme="light"] .perp-card:hover {
+        border-color: #047857;
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1);
+    }
+    [data-bs-theme="light"] .perp-input {
+        background-color: #f8fafc !important;
+        border-color: #cbd5e1 !important;
+        color: #0f172a !important;
+    }
+    [data-bs-theme="light"] .perp-input::placeholder {
+        color: #64748b;
+    }
+    [data-bs-theme="light"] .perp-chip {
+        background: #f1f5f9;
+        border-color: #cbd5e1;
+        color: #1e293b;
+    }
+    [data-bs-theme="light"] .perp-chip.active,
+    [data-bs-theme="light"] .perp-chip:hover {
+        background: #d1fae5;
+        border-color: #047857;
+        color: #047857;
+    }
+    [data-bs-theme="light"] .perp-heading { color: #0f172a !important; }
+    [data-bs-theme="light"] .perp-muted { color: #475569 !important; }
+    [data-bs-theme="light"] .perp-accent { color: #047857 !important; }
+    [data-bs-theme="light"] .perp-accent-amber { color: #b45309 !important; }
+    [data-bs-theme="light"] .perp-accent-cyan { color: #0284c7 !important; }
+    [data-bs-theme="light"] .perp-surface .btn-close-white {
+        filter: invert(1) grayscale(100%) brightness(40%);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container py-3 py-lg-4">
+    <!-- PERPETUATE Module Header & Desktop Action Bar -->
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-3 mb-lg-4 pb-3 border-bottom border-secondary border-opacity-25">
+        <div>
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <span class="feature-icon" style="width: 34px; height: 34px; font-size: 1rem; background: var(--green-dim, rgba(8, 183, 79, 0.2)); color: var(--green, #08B74F);">
+                    <i class="bi bi-journals"></i>
+                </span>
+                <h4 class="fw-bold mb-0 perp-heading" style="letter-spacing: -0.01em;">
+                    PERPETUATE
+                    <span class="badge bg-success-subtle text-success border border-success-subtle ms-1" style="font-size: 0.68rem;">Academic Footprints</span>
+                </h4>
+            </div>
+            <p class="perp-muted small mb-0">
+                Leave behind PYQs, notes, quizzes &amp; references for incoming NIT Srinagar batches.
+            </p>
+        </div>
+
+        <!-- Desktop Navigation Pills -->
+        <div class="d-none d-lg-flex flex-wrap align-items-center gap-2">
+            <a href="{% url 'perpetuate:archive_index' %}" class="btn btn-sm {% if request.resolver_match.url_name == 'archive_index' or request.resolver_match.url_name == 'resource_detail' %}btn-green{% else %}btn-dark-custom{% endif %}">
+                <i class="bi bi-compass me-1"></i> Explore Archive
+            </a>
+            <a href="{% url 'perpetuate:contribute' %}" class="btn btn-sm {% if request.resolver_match.url_name == 'contribute' %}btn-green{% else %}btn-dark-custom{% endif %}">
+                <i class="bi bi-cloud-arrow-up-fill me-1"></i> Leave a Footprint
+            </a>
+            <a href="{% url 'perpetuate:study_lists' %}" class="btn btn-sm {% if request.resolver_match.url_name == 'study_lists' %}btn-green{% else %}btn-dark-custom{% endif %}">
+                <i class="bi bi-bookmarks-fill me-1"></i> Study Lists
+            </a>
+            <a href="{% url 'perpetuate:trailblazers' %}" class="btn btn-sm {% if request.resolver_match.url_name == 'trailblazers' %}btn-green{% else %}btn-dark-custom{% endif %}">
+                <i class="bi bi-trophy-fill me-1"></i> Trailblazers
+            </a>
+            <a href="{% url 'perpetuate:propose_alias' %}" class="btn btn-sm {% if request.resolver_match.url_name == 'propose_alias' %}btn-green{% else %}btn-dark-custom{% endif %}">
+                <i class="bi bi-tags-fill me-1"></i> Aliases
+            </a>
+            {% if request.user.is_staff %}
+                <a href="{% url 'perpetuate:moderation' %}" class="btn btn-sm {% if request.resolver_match.url_name == 'moderation' %}btn-warning{% else %}btn-outline-warning{% endif %}">
+                    <i class="bi bi-shield-check me-1"></i> Moderation
+                </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Flash Messages -->
+    {% if messages %}
+        <div class="mb-3">
+            {% for message in messages %}
+                <div class="alert alert-{% if message.tags == 'error' %}danger{% elif message.tags == 'warning' %}warning{% elif message.tags == 'success' %}success{% else %}info{% endif %} alert-dismissible fade show border-0 shadow-sm" role="alert">
+                    <div class="d-flex align-items-center gap-2">
+                        {% if message.tags == 'error' %}
+                            <i class="bi bi-exclamation-octagon-fill fs-5"></i>
+                        {% elif message.tags == 'warning' %}
+                            <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                        {% elif message.tags == 'success' %}
+                            <i class="bi bi-check-circle-fill fs-5"></i>
+                        {% else %}
+                            <i class="bi bi-info-circle-fill fs-5"></i>
+                        {% endif %}
+                        <div>{{ message }}</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% block perpetuate_content %}{% endblock %}
+</div>
+{% endblock %}

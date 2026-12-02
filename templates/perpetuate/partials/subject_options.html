@@ -1,0 +1,4 @@
+<option value="">— Select Canonical Subject —</option>
+{% for s in subjects %}
+    <option value="{{ s.id }}">{{ s.code }} — {{ s.title }}</option>
+{% endfor %}

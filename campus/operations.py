@@ -140,6 +140,28 @@ def operational_dashboard(request: HttpRequest) -> HttpResponse:
         total_accommodate_occupants = 0
         total_accommodate_applications = 0
 
+    # Perpetuate Metrics
+    try:
+        from perpetuate.models import (
+            ResourceContribution,
+            ResourceReport,
+            StoredFile,
+            SubjectAlias,
+        )
+        total_perpetuate_resources = ResourceContribution.objects.filter(status='ACTIVE').count()
+        pending_perpetuate_aliases = SubjectAlias.objects.filter(status='PENDING').count()
+        misc_perpetuate_resources = ResourceContribution.objects.filter(
+            status__in=('ACTIVE', 'FLAGGED'), is_miscellaneous=True
+        ).count()
+        open_perpetuate_reports = ResourceReport.objects.filter(status='OPEN').count()
+        total_perpetuate_stored_files = StoredFile.objects.count()
+    except Exception:
+        total_perpetuate_resources = 0
+        pending_perpetuate_aliases = 0
+        misc_perpetuate_resources = 0
+        open_perpetuate_reports = 0
+        total_perpetuate_stored_files = 0
+
     # Session Metrics (Active Sessions vs Unique Concurrent Users)
     active_sessions = Session.objects.filter(expire_date__gt=now)
     active_sessions_count = active_sessions.count()
@@ -375,6 +397,11 @@ def operational_dashboard(request: HttpRequest) -> HttpResponse:
             "recruiting_accommodate_groups": recruiting_accommodate_groups,
             "total_accommodate_occupants": total_accommodate_occupants,
             "total_accommodate_applications": total_accommodate_applications,
+            "total_perpetuate_resources": total_perpetuate_resources,
+            "pending_perpetuate_aliases": pending_perpetuate_aliases,
+            "misc_perpetuate_resources": misc_perpetuate_resources,
+            "open_perpetuate_reports": open_perpetuate_reports,
+            "total_perpetuate_stored_files": total_perpetuate_stored_files,
             "active_sessions_count": active_sessions_count,
             "unique_active_users_count": unique_active_users_count,
             "total_reviews": total_reviews,

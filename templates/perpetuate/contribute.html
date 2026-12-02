@@ -1,0 +1,219 @@
+{% extends 'perpetuate/base.html' %}
+
+{% block perpetuate_content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="perp-surface p-3 p-md-4 rounded-4">
+            <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3 pb-3 border-bottom border-secondary border-opacity-25">
+                <div>
+                    <h5 class="fw-bold perp-heading mb-1">
+                        <i class="bi bi-cloud-arrow-up-fill perp-accent me-2"></i>Leave a Footprint
+                    </h5>
+                    <p class="small perp-muted mb-0">
+                        Upload multi-page PYQs, notes, ZIPs, PDFs, or TXT (up to {{ max_file_mb }} MB per file, max {{ max_files }} files) — or paste a Google Drive link for massive bundles.
+                    </p>
+                </div>
+                <span class="badge bg-info-subtle text-info border border-info-subtle align-self-start">
+                    SHA-256 Deduplicated
+                </span>
+            </div>
+
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger border-0">
+                    {% for err in form.non_field_errors %}
+                        <div>{{ err }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <form method="post" enctype="multipart/form-data" class="d-flex flex-column gap-3" id="contributeForm">
+                {% csrf_token %}
+
+                <div>
+                    <label for="{{ form.title.id_for_label }}" class="form-label small fw-semibold perp-heading">
+                        Resource Title <span class="text-danger">*</span>
+                    </label>
+                    {{ form.title }}
+                    {% if form.title.errors %}
+                        <div class="text-danger small mt-1">{{ form.title.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label for="{{ form.contribution_type.id_for_label }}" class="form-label small fw-semibold perp-heading">Material Type</label>
+                        {{ form.contribution_type }}
+                    </div>
+                    <div class="col-md-4">
+                        <label for="{{ form.exam_type.id_for_label }}" class="form-label small fw-semibold perp-heading">Exam / Assessment</label>
+                        {{ form.exam_type }}
+                    </div>
+                    <div class="col-md-4">
+                        <label for="{{ form.academic_year_label.id_for_label }}" class="form-label small fw-semibold perp-heading">Exam Year / Session</label>
+                        {{ form.academic_year_label }}
+                    </div>
+                </div>
+
+                <!-- Academic Scope Selection -->
+                <div class="perp-surface-subtle p-3 rounded-3">
+                    <label class="form-label small fw-semibold perp-heading d-block mb-2">
+                        Where does this belong?
+                    </label>
+                    <div class="d-flex flex-column flex-md-row gap-3">
+                        {% for radio in form.scope_category %}
+                            <div class="form-check">
+                                {{ radio.tag }}
+                                <label class="form-check-label small perp-heading" for="{{ radio.id_for_label }}">
+                                    {{ radio.choice_label }}
+                                </label>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Branch + Semester + Cascading Subject Picker -->
+                <div class="row g-3" id="scopeSelectorsRow">
+                    <div class="col-md-4">
+                        <label for="{{ form.branch.id_for_label }}" class="form-label small fw-semibold perp-heading">Branch</label>
+                        {{ form.branch }}
+                    </div>
+                    <div class="col-md-3" id="semesterWrapper">
+                        <label for="{{ form.semester.id_for_label }}" class="form-label small fw-semibold perp-heading">Semester</label>
+                        {{ form.semester }}
+                        {% if form.semester.errors %}
+                            <div class="text-danger small mt-1">{{ form.semester.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="col-md-5" id="subjectWrapper">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label for="{{ form.subject.id_for_label }}" class="form-label small fw-semibold perp-heading mb-0">Canonical Subject</label>
+                            <a href="{% url 'perpetuate:propose_alias' %}" class="small text-decoration-none perp-accent">Missing nickname?</a>
+                        </div>
+                        {{ form.subject }}
+                        {% if form.subject.errors %}
+                            <div class="text-danger small mt-1">{{ form.subject.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Multi-file Upload Box -->
+                <div class="perp-surface-subtle p-3 rounded-3">
+                    <label for="attachmentsInput" class="form-label small fw-semibold perp-heading">
+                        <i class="bi bi-paperclip perp-accent me-1"></i>Attach Files (Multi-select supported)
+                    </label>
+                    <input type="file"
+                           id="attachmentsInput"
+                           name="attachments"
+                           multiple
+                           accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.zip"
+                           class="form-control perp-input">
+                    <div class="small perp-muted mt-1.5">
+                        Allowed: <code>.png</code>, <code>.jpg</code>, <code>.jpeg</code>, <code>.webp</code>, <code>.pdf</code>, <code>.txt</code>, <code>.zip</code> &bull;
+                        Up to <strong>{{ max_file_mb }} MB</strong> per file &bull; Server automatically labels &amp; standardizes filenames and deduplicates identical files via SHA-256.
+                    </div>
+                </div>
+
+                <!-- Oversized Google Drive Backup Option -->
+                <div>
+                    <label for="{{ form.external_gdrive_url.id_for_label }}" class="form-label small fw-semibold perp-heading">
+                        <i class="bi bi-google perp-accent-cyan me-1"></i>Google Drive Link (Optional — for &gt;100 MB bundles)
+                    </label>
+                    {{ form.external_gdrive_url }}
+                    {% if form.external_gdrive_url.errors %}
+                        <div class="text-danger small mt-1">{{ form.external_gdrive_url.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+
+                <div>
+                    <label for="{{ form.description.id_for_label }}" class="form-label small fw-semibold perp-heading">Notes / Context</label>
+                    {{ form.description }}
+                </div>
+
+                <!-- Anonymous Contribution Toggle (Switch container properly isolated without direct padding) -->
+                <div class="perp-surface-subtle p-3 rounded-3 d-flex justify-content-between align-items-center gap-3">
+                    <div>
+                        <div class="small fw-semibold perp-heading">
+                            <i class="bi bi-incognito me-1"></i>Post Anonymously
+                        </div>
+                        <div class="small perp-muted">
+                            Hides your name from public listings &amp; Trailblazers ranking, while still crediting your batch year tally.
+                        </div>
+                    </div>
+                    <div class="form-check form-switch m-0 flex-shrink-0">
+                        {{ form.is_anonymous }}
+                    </div>
+                </div>
+
+                <div class="d-flex flex-column flex-sm-row justify-content-end gap-2 pt-2">
+                    <a href="{% url 'perpetuate:archive_index' %}" class="btn btn-dark-custom px-4">Cancel</a>
+                    <button type="submit" class="btn btn-green px-4 fw-semibold">
+                        <i class="bi bi-check2-circle me-1"></i> Publish Footprint
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const scopeRadios = document.querySelectorAll('input[name="scope_category"]');
+    const branchEl = document.getElementById('{{ form.branch.id_for_label }}');
+    const semEl = document.getElementById('{{ form.semester.id_for_label }}');
+    const semWrap = document.getElementById('semesterWrapper');
+    const subjWrap = document.getElementById('subjectWrapper');
+    const subjEl = document.getElementById('{{ form.subject.id_for_label }}');
+
+    // Add consistent .perp-input class to form controls cleanly
+    document.querySelectorAll('#contributeForm .form-control, #contributeForm .form-select').forEach(el => {
+        el.classList.add('perp-input');
+    });
+
+    function getScope() {
+        const checked = document.querySelector('input[name="scope_category"]:checked');
+        return checked ? checked.value : 'CORE';
+    }
+
+    async function refreshSubjects() {
+        const scope = getScope();
+        if (scope === 'MISC') {
+            semWrap.classList.add('d-none');
+            subjWrap.classList.add('d-none');
+            return;
+        }
+        subjWrap.classList.remove('d-none');
+        if (scope === 'ELECTIVE') {
+            semWrap.classList.add('d-none');
+        } else {
+            semWrap.classList.remove('d-none');
+        }
+
+        const params = new URLSearchParams({
+            scope_category: scope,
+            branch: branchEl ? branchEl.value : '',
+            semester: semEl ? semEl.value : ''
+        });
+        try {
+            const resp = await fetch("{% url 'perpetuate:subject_options_partial' %}?" + params.toString(), {
+                headers: { 'HX-Request': 'true' }
+            });
+            if (resp.ok) {
+                const html = await resp.text();
+                const prev = subjEl.value;
+                subjEl.innerHTML = html;
+                if (prev && subjEl.querySelector(`option[value="${prev}"]`)) {
+                    subjEl.value = prev;
+                }
+            }
+        } catch (err) {
+            // Leave existing options intact on transient network failure
+        }
+    }
+
+    scopeRadios.forEach(r => r.addEventListener('change', refreshSubjects));
+    if (branchEl) branchEl.addEventListener('change', refreshSubjects);
+    if (semEl) semEl.addEventListener('change', refreshSubjects);
+    refreshSubjects();
+});
+</script>
+{% endblock %}

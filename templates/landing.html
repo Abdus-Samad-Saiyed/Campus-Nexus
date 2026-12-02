@@ -959,6 +959,10 @@ body.light-theme #firstLoginAnnouncementBanner {
                                 <a href="/accommodate/" class="btn btn-dark-custom text-secondary d-inline-flex align-items-center justify-content-center" title="Accommodate Overview">
                                     <i class="bi bi-info-circle"></i>
                                 </a>
+                            {% elif svc.slug == 'perpetuate' %}
+                                <a href="{% url 'perpetuate:trailblazers' %}" class="btn btn-dark-custom text-secondary d-inline-flex align-items-center justify-content-center" title="Perpetuate Trailblazers">
+                                    <i class="bi bi-trophy"></i>
+                                </a>
                             {% endif %}
                         </div>
                     </div>

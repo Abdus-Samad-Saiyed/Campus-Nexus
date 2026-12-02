@@ -1,0 +1,171 @@
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div class="small perp-muted">
+        {% if has_full_access %}
+            Showing <strong class="perp-heading">{{ page_obj.paginator.count }}</strong> matching footprint{{ page_obj.paginator.count|pluralize }}
+            (sorted by <strong class="perp-accent">
+                {% if selected_sort == 'newest' %}Newest First{% elif selected_sort == 'most_downloaded' %}Most Downloaded{% else %}Most Liked{% endif %}
+            </strong>)
+        {% else %}
+            Showing <strong class="perp-heading">Top 10</strong> most-liked preview footprints
+        {% endif %}
+    </div>
+    {% if has_full_access %}
+        <a href="{% url 'perpetuate:contribute' %}" class="btn btn-sm btn-green d-none d-md-inline-flex align-items-center gap-1">
+            <i class="bi bi-plus-circle-fill"></i> Contribute Resource
+        </a>
+    {% endif %}
+</div>
+
+{% if resources %}
+<div class="row g-3">
+    {% for r in resources %}
+    <div class="col-12 col-md-6">
+        <div class="perp-card rounded-4 p-3 h-100 d-flex flex-column justify-content-between">
+            <div>
+                <!-- Top Metadata Badges -->
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                    <div class="d-flex flex-wrap align-items-center gap-1">
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">{{ r.get_contribution_type_display|truncatewords:1 }}</span>
+                        {% if r.exam_type != 'OTHER' %}
+                            <span class="badge bg-info-subtle text-info border border-info-subtle">{{ r.get_exam_type_display }}</span>
+                        {% endif %}
+                        {% if r.is_miscellaneous %}
+                            <span class="badge bg-warning-subtle text-warning border border-warning-subtle">Miscellaneous</span>
+                        {% elif r.is_elective %}
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">{{ r.scope_badge_label }}</span>
+                        {% else %}
+                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">{{ r.scope_badge_label }}</span>
+                        {% endif %}
+                        {% if r.status == 'FLAGGED' %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Flagged</span>
+                        {% endif %}
+                    </div>
+                    <span class="small fw-semibold perp-accent">{{ r.subject.code }}</span>
+                </div>
+
+                <!-- Title & Canonical Subject -->
+                <h6 class="fw-bold mb-1 perp-heading">
+                    {% if has_full_access %}
+                        <a href="{% url 'perpetuate:resource_detail' r.id %}" class="text-decoration-none perp-heading stretched-link-title">
+                            {{ r.title }}
+                        </a>
+                    {% else %}
+                        {{ r.title }}
+                    {% endif %}
+                </h6>
+                <div class="small perp-muted mb-2">
+                    <i class="bi bi-book me-1"></i>{{ r.subject.title }}
+                    {% if r.academic_year_label %}&middot; {{ r.academic_year_label }}{% endif %}
+                </div>
+
+                <!-- Attachments / GDrive Preview Pills -->
+                <div class="d-flex flex-wrap align-items-center gap-2 small perp-muted mb-3">
+                    {% with att_count=r.attachments.count %}
+                        {% if att_count %}
+                            <span><i class="bi bi-paperclip me-1 perp-accent"></i>{{ att_count }} file{{ att_count|pluralize }}</span>
+                        {% endif %}
+                    {% endwith %}
+                    {% if r.external_gdrive_url %}
+                        <span class="perp-accent-cyan"><i class="bi bi-google me-1"></i>Drive Bundle</span>
+                    {% endif %}
+                    <span><i class="bi bi-download me-1"></i>{{ r.downloads_count }}</span>
+                </div>
+            </div>
+
+            <!-- Footer Attribution + Action Controls -->
+            <div class="pt-2 border-top border-secondary border-opacity-25 d-flex align-items-center justify-content-between gap-2">
+                <div class="small perp-muted text-truncate" style="max-width: 58%;">
+                    {% if r.is_anonymous %}
+                        <i class="bi bi-incognito me-1"></i>{{ r.public_contributor_label }}
+                    {% else %}
+                        <i class="bi bi-person-badge me-1"></i>{{ r.public_contributor_label }}
+                    {% endif %}
+                </div>
+
+                <div class="d-flex align-items-center gap-1.5 flex-shrink-0">
+                    {% if has_full_access %}
+                        <div id="like-wrap-{{ r.id }}">
+                            {% if r.id in liked_ids %}
+                                {% include 'perpetuate/partials/like_button.html' with resource_id=r.id likes_count=r.likes_count is_liked=True %}
+                            {% else %}
+                                {% include 'perpetuate/partials/like_button.html' with resource_id=r.id likes_count=r.likes_count is_liked=False %}
+                            {% endif %}
+                        </div>
+                        <form method="post" action="{% url 'perpetuate:toggle_list_item' r.id %}" class="d-inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="system_kind" value="STARRED">
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-sm btn-dark-custom px-2 py-1" title="Star / Bookmark">
+                                <i class="bi {% if r.id in starred_ids %}bi-star-fill text-warning{% else %}bi-star{% endif %}"></i>
+                            </button>
+                        </form>
+                        <a href="{% url 'perpetuate:resource_detail' r.id %}" class="btn btn-sm btn-green px-2.5 py-1">
+                            Open
+                        </a>
+                    {% else %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">
+                            <i class="bi bi-heart-fill me-1"></i>{{ r.likes_count }}
+                        </span>
+                        <a href="{% url 'login' %}?next={% url 'perpetuate:resource_detail' r.id %}" class="btn btn-sm btn-dark-custom px-2.5 py-1">
+                            <i class="bi bi-lock-fill me-1"></i>View
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% if not has_full_access %}
+    <!-- Conversion Wall Footer after Top 10 -->
+    <div class="perp-surface p-4 rounded-4 mt-4 text-center">
+        <h6 class="fw-bold perp-heading mb-1">
+            Want to browse all {{ total_active_count }} resources, Electives &amp; search by alias?
+        </h6>
+        <p class="small perp-muted mb-3">
+            Students sign in for free to access unlimited search, downloads, study lists, and Trailblazer rankings.
+        </p>
+        <div class="d-flex justify-content-center gap-2 flex-wrap">
+            <a href="{% url 'login' %}?next={{ request.path|urlencode }}" class="btn btn-green px-4">
+                Sign In Now
+            </a>
+            <a href="{% url 'apply_account' %}" class="btn btn-dark-custom px-4">
+                Create Student Account
+            </a>
+        </div>
+    </div>
+{% elif page_obj and page_obj.paginator.num_pages > 1 %}
+    <nav class="mt-4 d-flex justify-content-center" aria-label="Archive Pagination">
+        <ul class="pagination pagination-sm mb-0">
+            {% if page_obj.has_previous %}
+                <li class="page-item">
+                    <a class="page-link perp-input" href="?page={{ page_obj.previous_page_number }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if selected_branch %}&branch={{ selected_branch }}{% endif %}{% if selected_year %}&year={{ selected_year }}{% endif %}{% if selected_sem %}&sem={{ selected_sem }}{% endif %}{% if selected_mode %}&mode={{ selected_mode }}{% endif %}{% if selected_type %}&type={{ selected_type }}{% endif %}{% if selected_exam %}&exam={{ selected_exam }}{% endif %}{% if selected_sort %}&sort={{ selected_sort }}{% endif %}">Prev</a>
+                </li>
+            {% endif %}
+            <li class="page-item disabled">
+                <span class="page-link perp-input">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+            </li>
+            {% if page_obj.has_next %}
+                <li class="page-item">
+                    <a class="page-link perp-input" href="?page={{ page_obj.next_page_number }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}{% if selected_branch %}&branch={{ selected_branch }}{% endif %}{% if selected_year %}&year={{ selected_year }}{% endif %}{% if selected_sem %}&sem={{ selected_sem }}{% endif %}{% if selected_mode %}&mode={{ selected_mode }}{% endif %}{% if selected_type %}&type={{ selected_type }}{% endif %}{% if selected_exam %}&exam={{ selected_exam }}{% endif %}{% if selected_sort %}&sort={{ selected_sort }}{% endif %}">Next</a>
+                </li>
+            {% endif %}
+        </ul>
+    </nav>
+{% endif %}
+
+{% else %}
+<div class="perp-surface p-5 rounded-4 text-center">
+    <i class="bi bi-journal-x fs-1 perp-muted d-block mb-2"></i>
+    <h6 class="fw-bold perp-heading">No matching resources found</h6>
+    <p class="small perp-muted mb-3">
+        Try clearing filters, searching by a canonical code or alias (e.g. DAA, TOC), or leave the first footprint for this subject!
+    </p>
+    {% if has_full_access %}
+        <a href="{% url 'perpetuate:contribute' %}" class="btn btn-green btn-sm px-3">
+            <i class="bi bi-cloud-arrow-up-fill me-1"></i> Upload First Footprint
+        </a>
+    {% endif %}
+</div>
+{% endif %}

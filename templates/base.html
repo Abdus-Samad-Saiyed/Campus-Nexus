@@ -1517,6 +1517,24 @@
 
                             <div class="dropdown-divider border-secondary border-opacity-25 my-1"></div>
 
+                            <div class="px-2 py-1 text-uppercase fw-bold text-secondary small d-flex align-items-center gap-2" style="font-size: 0.68rem; letter-spacing: 0.05em;">
+                                <i class="bi bi-journals green-accent"></i> Perpetuate
+                            </div>
+                            <a class="dropdown-item py-1.5 px-2 rounded small text-white" href="{% url 'perpetuate:archive_index' %}">
+                                <i class="bi bi-search me-2 text-secondary"></i> Explore PYQs &amp; Notes
+                            </a>
+                            <a class="dropdown-item py-1.5 px-2 rounded small text-white" href="{% url 'perpetuate:contribute' %}">
+                                <i class="bi bi-cloud-arrow-up me-2 text-secondary"></i> Leave a Footprint
+                            </a>
+                            <a class="dropdown-item py-1.5 px-2 rounded small text-white" href="{% url 'perpetuate:study_lists' %}">
+                                <i class="bi bi-bookmarks me-2 text-secondary"></i> Study Lists
+                            </a>
+                            <a class="dropdown-item py-1.5 px-2 rounded small green-accent fw-semibold" href="{% url 'perpetuate:trailblazers' %}">
+                                <i class="bi bi-trophy me-2"></i> Trailblazers Hall of Fame &rarr;
+                            </a>
+
+                            <div class="dropdown-divider border-secondary border-opacity-25 my-1"></div>
+
                             <a class="dropdown-item py-1.5 px-2 rounded small text-center text-white fw-bold bg-dark border border-secondary border-opacity-25" href="{% url 'service_catalogue' %}">
                                 <i class="bi bi-grid me-1"></i> All Services Directory &rarr;
                             </a>
@@ -1648,9 +1666,9 @@
                         </button>
                         <div class="dropdown-menu dropdown-menu-end shadow-2xl p-0 services-mega-menu">
                             <div class="p-4">
-                                <div class="row g-4" style="min-width: 520px;">
+                                <div class="row g-4" style="min-width: 720px;">
                                     <!-- Column 1: Commute & Transit (COORDINATE) -->
-                                    <div class="col-6">
+                                    <div class="col-4">
                                         <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom border-secondary border-opacity-25">
                                             <i class="bi bi-car-front-fill green-accent fs-5"></i>
                                             <h6 class="mb-0 text-uppercase fw-bold text-white small" style="letter-spacing: 0.05em;">Coordinate</h6>
@@ -1685,7 +1703,7 @@
                                     </div>
 
                                     <!-- Column 2: Housing & Stay (ACCOMMODATE) -->
-                                    <div class="col-6">
+                                    <div class="col-4">
                                         <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom border-secondary border-opacity-25">
                                             <i class="bi bi-buildings-fill green-accent fs-5"></i>
                                             <h6 class="mb-0 text-uppercase fw-bold text-white small" style="letter-spacing: 0.05em;">Accommodate</h6>
@@ -1719,6 +1737,47 @@
                                                 <a href="/accommodate/" class="mega-menu-link">
                                                     <span class="green-accent small d-inline-flex align-items-center gap-1 fw-semibold">
                                                         <i class="bi bi-info-circle"></i> Accommodate Overview &rarr;
+                                                    </span>
+                                                </a>
+                                            </li>
+                                        </ul>
+                                    </div>
+
+                                    <!-- Column 3: Academic Legacy (PERPETUATE) -->
+                                    <div class="col-4">
+                                        <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom border-secondary border-opacity-25">
+                                            <i class="bi bi-journals green-accent fs-5"></i>
+                                            <h6 class="mb-0 text-uppercase fw-bold text-white small" style="letter-spacing: 0.05em;">Perpetuate</h6>
+                                        </div>
+                                        <ul class="list-unstyled d-flex flex-column gap-2 mb-0 mega-menu-list">
+                                            <li>
+                                                <a href="{% url 'perpetuate:archive_index' %}" class="mega-menu-link">
+                                                    <span class="fw-semibold text-white d-block">Explore Archive</span>
+                                                    <span class="text-secondary small">PYQs, Notes &amp; Electives</span>
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <a href="{% url 'perpetuate:contribute' %}" class="mega-menu-link">
+                                                    <span class="fw-semibold text-white d-block">Leave a Footprint</span>
+                                                    <span class="text-secondary small">Upload files or Drive link</span>
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <a href="{% url 'perpetuate:study_lists' %}" class="mega-menu-link">
+                                                    <span class="fw-semibold text-white d-block">Study Lists</span>
+                                                    <span class="text-secondary small">Starred &amp; Read Later</span>
+                                                </a>
+                                            </li>
+                                            <li>
+                                                <a href="{% url 'perpetuate:propose_alias' %}" class="mega-menu-link">
+                                                    <span class="fw-semibold text-white d-block">Course Aliases</span>
+                                                    <span class="text-secondary small">Map DAA, TOC, DELD...</span>
+                                                </a>
+                                            </li>
+                                            <li class="pt-1">
+                                                <a href="{% url 'perpetuate:trailblazers' %}" class="mega-menu-link">
+                                                    <span class="green-accent small d-inline-flex align-items-center gap-1 fw-semibold">
+                                                        <i class="bi bi-trophy"></i> Trailblazers Hall of Fame &rarr;
                                                     </span>
                                                 </a>
                                             </li>
@@ -2098,7 +2157,7 @@
     <!-- Main Content Block -->
     <main class="main-content">
         {% block content %}{% endblock %}
-        {% if '/coordinate/' in request.path or '/accommodate/' in request.path %}
+        {% if '/coordinate/' in request.path or '/accommodate/' in request.path or '/perpetuate/' in request.path %}
             <!-- Scroll Clearance Spacer: Ensures all cards and forms can scroll fully above the floating bottom dock -->
             <div class="service-bottom-spacer" style="height: calc(85px + env(safe-area-inset-bottom, 16px)); pointer-events: none;" aria-hidden="true"></div>
         {% endif %}
@@ -2178,6 +2237,31 @@
                 <a href="{% url 'accommodate:my_reviews' %}" class="service-bottom-nav-item {% if request.resolver_match.url_name == 'my_reviews' %}active{% endif %}">
                     <i class="bi bi-star-fill"></i>
                     <span>Reviews</span>
+                </a>
+            </nav>
+        </div>
+        {% elif '/perpetuate/' in request.path %}
+        <div class="service-bottom-nav-wrap">
+            <nav class="service-bottom-nav" aria-label="Perpetuate Navigation">
+                <a href="{% url 'perpetuate:archive_index' %}" class="service-bottom-nav-item {% if request.resolver_match.url_name == 'archive_index' or request.resolver_match.url_name == 'resource_detail' %}active{% endif %}">
+                    <i class="bi bi-journals"></i>
+                    <span>Archive</span>
+                </a>
+                <a href="{% url 'perpetuate:contribute' %}" class="service-bottom-nav-item {% if request.resolver_match.url_name == 'contribute' %}active{% endif %}">
+                    <i class="bi bi-cloud-arrow-up-fill"></i>
+                    <span>Upload</span>
+                </a>
+                <a href="{% url 'perpetuate:study_lists' %}" class="service-bottom-nav-item {% if request.resolver_match.url_name == 'study_lists' %}active{% endif %}">
+                    <i class="bi bi-bookmarks-fill"></i>
+                    <span>Lists</span>
+                </a>
+                <a href="{% url 'perpetuate:trailblazers' %}" class="service-bottom-nav-item {% if request.resolver_match.url_name == 'trailblazers' %}active{% endif %}">
+                    <i class="bi bi-trophy-fill"></i>
+                    <span>Leaders</span>
+                </a>
+                <a href="{% url 'perpetuate:propose_alias' %}" class="service-bottom-nav-item {% if request.resolver_match.url_name == 'propose_alias' or request.resolver_match.url_name == 'moderation' %}active{% endif %}">
+                    <i class="bi bi-tags-fill"></i>
+                    <span>Aliases</span>
                 </a>
             </nav>
         </div>
