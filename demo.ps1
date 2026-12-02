@@ -31,6 +31,12 @@ function Write-Step([string]$Tag, [string]$Message, [string]$Color = "Cyan") {
     Write-Host $Message
 }
 
+function New-TempPyFile([string]$Code) {
+    $path = [System.IO.Path]::ChangeExtension([System.IO.Path]::GetTempFileName(), ".py")
+    [System.IO.File]::WriteAllText($path, $Code, (New-Object System.Text.UTF8Encoding $false))
+    return $path
+}
+
 function Find-SystemPython {
     $candidates = @("py", "python3", "python")
     foreach ($cmd in $candidates) {
@@ -106,10 +112,14 @@ function Ensure-VenvAndDeps([string]$RootDir, [switch]$SkipPip) {
 
     if (-not $SkipPip) {
         $needsInstall = $true
+        $prevEap = $ErrorActionPreference
         try {
+            $ErrorActionPreference = "Continue"
             & $venvPython -c "import django, daphne, psycopg, environ, PIL, webauthn" 2>$null | Out-Null
             if ($LASTEXITCODE -eq 0) { $needsInstall = $false }
-        } catch { }
+        } catch { } finally {
+            $ErrorActionPreference = $prevEap
+        }
 
         if ($needsInstall -or -not (Test-Path (Join-Path $RootDir "venv\.demo_deps_installed"))) {
             $reqPath = Join-Path $RootDir "requirements.txt"
@@ -151,73 +161,173 @@ function Ensure-EnvFile([string]$RootDir, [string]$VenvPython, [int]$TargetPort)
         Write-Step "ENV" "Using existing .env configuration." "Green"
     }
     Import-DotEnvFile $envPath
-    if (-not $env:DJANGO_SETTINGS_MODULE) {
-        $env:DJANGO_SETTINGS_MODULE = "campus.settings.dev"
-    }
-    if (-not $env:DJANGO_DEBUG) {
-        $env:DJANGO_DEBUG = "True"
-    }
+    $env:DJANGO_SETTINGS_MODULE = "campus.settings.dev"
+    $env:DJANGO_DEBUG = "True"
 }
 
 function Get-PgInstallStatus {
     $services = @(Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue)
     $psqlCmd = Get-Command "psql" -ErrorAction SilentlyContinue
-    if (-not $psqlCmd) {
-        $foundBin = Get-ChildItem "C:\Program Files\PostgreSQL\*\bin\psql.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
-        if ($foundBin) { $psqlCmd = $foundBin.FullName }
-    } else {
+    if ($psqlCmd) {
         $psqlCmd = $psqlCmd.Source
+    }
+    if (-not $psqlCmd) {
+        $searchRoots = @(
+            "C:\Program Files\PostgreSQL\*\bin\psql.exe",
+            "C:\Program Files (x86)\PostgreSQL\*\bin\psql.exe"
+        )
+        foreach ($pattern in $searchRoots) {
+            $foundBin = Get-ChildItem $pattern -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+            if ($foundBin) {
+                $psqlCmd = $foundBin.FullName
+                break
+            }
+        }
+    }
+    if (-not $psqlCmd) {
+        $regPaths = @("HKLM:\SOFTWARE\PostgreSQL\Installations\*", "HKLM:\SOFTWARE\WOW6432Node\PostgreSQL\Installations\*")
+        foreach ($rp in $regPaths) {
+            Get-ItemProperty -Path $rp -ErrorAction SilentlyContinue | ForEach-Object {
+                if ($_.PSObject.Properties["Base Directory"] -and -not $psqlCmd) {
+                    $cand = Join-Path $_."Base Directory" "bin\psql.exe"
+                    if (Test-Path $cand) { $psqlCmd = $cand }
+                }
+            }
+        }
     }
     return @{ Services = $services; PsqlExe = $psqlCmd }
 }
 
-function Install-PostgreSqlGuided {
-    Write-Host ""
-    Write-Step "POSTGRES" "PostgreSQL was not detected on this machine." "Yellow"
-    $winget = Get-Command "winget" -ErrorAction SilentlyContinue
-    if (-not $winget) {
-        Write-Host "  Automatic installation requires winget (App Installer)." -ForegroundColor Red
-        Write-Host "  Download & install PostgreSQL 16/18 manually from: https://www.postgresql.org/download/windows/" -ForegroundColor White
-        Write-Host "  Then re-run .\demo.ps1." -ForegroundColor White
-        return $false
-    }
+function Invoke-VerifiedPostgresDirectInstaller([string]$VenvPython) {
+    $edbUrl = "https://get.enterprisedb.com/postgresql/postgresql-18.7-2-windows-x64.exe"
+    $expectedSha = "6931c6d04e57c2440bc551365958db91e79b2b041f4f221adc300a8069bb52d2"
+    $installerPath = Join-Path $env:TEMP "postgresql-18.7-2-windows-x64.exe"
 
-    $answer = Read-Host "  Install PostgreSQL via winget now? [Y/n]"
-    if ($answer -match "^[nN]") {
-        Write-Host "  Aborted. Install PostgreSQL and re-run .\demo.ps1." -ForegroundColor Yellow
-        return $false
-    }
-
-    $candidates = @("PostgreSQL.PostgreSQL.18", "PostgreSQL.PostgreSQL.17", "PostgreSQL.PostgreSQL.16")
-    $selectedId = $null
-    foreach ($pkgId in $candidates) {
-        & $winget.Source show -e --id $pkgId --accept-source-agreements 2>$null | Out-Null
-        if ($LASTEXITCODE -eq 0) {
-            $selectedId = $pkgId
-            break
-        }
-    }
-    if (-not $selectedId) {
-        $selectedId = "PostgreSQL.PostgreSQL.18"
-    }
-
-    Write-Step "POSTGRES" "Installing $selectedId via winget (follow any installer prompt)..." "Cyan"
+    Write-Step "POSTGRES" "Downloading official PostgreSQL 18.7 installer from EnterpriseDB..." "Cyan"
     Write-Host "  Tip: Remember the 'postgres' superuser password you enter in the installer — demo setup will ask for it next." -ForegroundColor Gray
-    & $winget.Source install -e --id $selectedId --accept-source-agreements --accept-package-agreements | Out-Host
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "  winget PostgreSQL installation ($selectedId) did not complete cleanly (exit code $LASTEXITCODE)." -ForegroundColor Red
-        Write-Host "  You can also install PostgreSQL manually from: https://www.postgresql.org/download/windows/" -ForegroundColor White
-        return $false
+
+    $dlPy = @'
+import hashlib, os, sys, urllib.request
+
+url, dest, expected_sha = sys.argv[1], sys.argv[2], sys.argv[3].lower()
+
+def verify_sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(1048576)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest().lower() == expected_sha
+
+if os.path.isfile(dest) and verify_sha(dest):
+    print("Cached installer verified cleanly (SHA-256 OK).")
+    sys.exit(0)
+
+part = dest + ".part"
+req = urllib.request.Request(url, headers={"User-Agent": "CampusNexus-DemoSetup/1.0"})
+with urllib.request.urlopen(req, timeout=60) as resp:
+    total = int(resp.headers.get("Content-Length") or 0)
+    downloaded = 0
+    h = hashlib.sha256()
+    with open(part, "wb") as out:
+        while True:
+            chunk = resp.read(262144)
+            if not chunk:
+                break
+            out.write(chunk)
+            h.update(chunk)
+            downloaded += len(chunk)
+            if total > 0:
+                pct = downloaded * 100.0 / total
+                mb_done = downloaded / (1024 * 1024)
+                mb_tot = total / (1024 * 1024)
+                print(f"\r  Downloading PostgreSQL 18.7: {mb_done:.1f} / {mb_tot:.1f} MB ({pct:.1f}%)", end="", flush=True)
+    print("")
+    digest = h.hexdigest().lower()
+    if digest != expected_sha:
+        os.remove(part)
+        raise RuntimeError(f"SHA-256 mismatch: expected {expected_sha}, got {digest}")
+os.replace(part, dest)
+print("Installer SHA-256 verification passed.")
+'@
+    $tmpPy = New-TempPyFile $dlPy
+    try {
+        & $VenvPython -u $tmpPy $edbUrl $installerPath $expectedSha
+    } finally {
+        Remove-Item -Path $tmpPy -Force -ErrorAction SilentlyContinue
+    }
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $installerPath)) {
+        throw "Direct PostgreSQL installer download failed. Install manually from https://www.postgresql.org/download/windows/ and re-run .\demo.ps1."
+    }
+
+    Write-Step "POSTGRES" "Launching PostgreSQL 18 installer wizard (approve UAC prompt if asked)..." "Yellow"
+    $proc = Start-Process -FilePath $installerPath -Wait -PassThru
+    if ($proc.ExitCode -ne 0) {
+        throw "PostgreSQL installer exited with code $($proc.ExitCode)."
     }
     Start-Sleep -Seconds 2
-    return $true
 }
 
-function Ensure-PostgreSqlOnline([string]$PgHost, [int]$PgPort) {
+function Install-PostgreSqlGuided([string]$VenvPython) {
+    Write-Host ""
+    Write-Step "POSTGRES" "PostgreSQL was not detected on this machine." "Yellow"
+    $answer = Read-Host "  Download & install PostgreSQL 18 automatically now? [Y/n]"
+    if ($answer -match "^[nN]") {
+        throw "Aborted. Install PostgreSQL and re-run .\demo.ps1."
+    }
+
+    $winget = Get-Command "winget" -ErrorAction SilentlyContinue
+    if ($winget) {
+        $candidates = @("PostgreSQL.PostgreSQL.18", "PostgreSQL.PostgreSQL.17", "PostgreSQL.PostgreSQL.16")
+        $selectedId = $null
+        $prevEap = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = "Continue"
+            foreach ($attempt in 1..2) {
+                foreach ($pkgId in $candidates) {
+                    & $winget.Source show -e --id $pkgId -s winget --accept-source-agreements 2>$null | Out-Null
+                    if ($LASTEXITCODE -eq 0) {
+                        $selectedId = $pkgId
+                        break
+                    }
+                }
+                if ($selectedId -or $attempt -eq 2) { break }
+                Write-Step "POSTGRES" "Refreshing winget package index..." "DarkGray"
+                & $winget.Source source update --disable-interactivity 2>$null | Out-Host
+            }
+
+            if ($selectedId) {
+                Write-Step "POSTGRES" "Installing $selectedId via winget (follow any installer prompt)..." "Cyan"
+                Write-Host "  Tip: Remember the 'postgres' superuser password you enter in the installer — demo setup will ask for it next." -ForegroundColor Gray
+                & $winget.Source install -e --id $selectedId -s winget --accept-source-agreements --accept-package-agreements
+                if ($LASTEXITCODE -eq 0) {
+                    Start-Sleep -Seconds 2
+                    return
+                }
+                Write-Host "  winget PostgreSQL installation ($selectedId) returned exit code $LASTEXITCODE." -ForegroundColor Yellow
+            } else {
+                Write-Host "  winget could not locate a PostgreSQL package in its local catalog." -ForegroundColor Yellow
+            }
+        } catch {
+            Write-Host "  winget installation encountered an error: $_" -ForegroundColor Yellow
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
+        Write-Step "POSTGRES" "Falling back to direct verified PostgreSQL 18 installer..." "Cyan"
+    } else {
+        Write-Step "POSTGRES" "winget not found; using direct verified PostgreSQL 18 installer..." "Cyan"
+    }
+
+    Invoke-VerifiedPostgresDirectInstaller -VenvPython $VenvPython
+}
+
+function Ensure-PostgreSqlOnline([string]$VenvPython, [string]$PgHost, [int]$PgPort) {
     Write-Step "POSTGRES" "Checking PostgreSQL on $($PgHost):$($PgPort)..." "Cyan"
     if (Test-TcpSocket $PgHost $PgPort) {
         Write-Step "POSTGRES" "PostgreSQL socket is ONLINE." "Green"
-        return $true
+        return
     }
 
     if ($PgHost -notin @("127.0.0.1", "localhost")) {
@@ -234,20 +344,17 @@ function Ensure-PostgreSqlOnline([string]$PgHost, [int]$PgPort) {
             Start-Sleep -Seconds 2
             if (Test-TcpSocket $PgHost $PgPort) {
                 Write-Step "POSTGRES" "Isolated dev cluster responding on port $PgPort." "Green"
-                return $true
+                return
             }
         }
     }
 
     $pgInfo = Get-PgInstallStatus
     if ($pgInfo.Services.Count -eq 0 -and -not $pgInfo.PsqlExe) {
-        $installed = Install-PostgreSqlGuided
-        if (-not $installed) {
-            throw "PostgreSQL is required for Campus Nexus."
-        }
+        Install-PostgreSqlGuided -VenvPython $VenvPython
         if (Test-TcpSocket $PgHost $PgPort) {
             Write-Step "POSTGRES" "PostgreSQL socket is now ONLINE on $($PgHost):$($PgPort)." "Green"
-            return $true
+            return
         }
         $pgInfo = Get-PgInstallStatus
     }
@@ -263,7 +370,7 @@ function Ensure-PostgreSqlOnline([string]$PgHost, [int]$PgPort) {
             Start-Sleep -Seconds 2
             if (Test-TcpSocket $PgHost $PgPort) {
                 Write-Step "POSTGRES" "Service '$($svc.Name)' started and listening on port $PgPort." "Green"
-                return $true
+                return
             }
         }
     }
@@ -271,7 +378,6 @@ function Ensure-PostgreSqlOnline([string]$PgHost, [int]$PgPort) {
     if (-not (Test-TcpSocket $PgHost $PgPort)) {
         throw "PostgreSQL is installed but not listening on $($PgHost):$($PgPort). Start the PostgreSQL service (or run as Administrator) and re-run .\demo.ps1."
     }
-    return $true
 }
 
 function Ensure-PostgresDatabases([string]$VenvPython, [string]$PgHost, [int]$PgPort, [string]$PgUser, [string]$PgPass, [string]$MainDb, [string]$GuestDb) {
@@ -284,8 +390,18 @@ for db in dbs:
             cur.execute("SELECT 1")
 print("OK")
 '@
-    & $VenvPython -c $probePy $PgHost $PgPort $PgUser $PgPass $MainDb $GuestDb 2>$null | Out-Null
-    if ($LASTEXITCODE -eq 0) {
+    $tmpProbe = New-TempPyFile $probePy
+    $probeOk = $false
+    $prevEap = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        & $VenvPython $tmpProbe $PgHost $PgPort $PgUser $PgPass $MainDb $GuestDb 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) { $probeOk = $true }
+    } finally {
+        $ErrorActionPreference = $prevEap
+        Remove-Item -Path $tmpProbe -Force -ErrorAction SilentlyContinue
+    }
+    if ($probeOk) {
         Write-Step "DB" "Verified PostgreSQL role '$PgUser' and databases '$MainDb', '$GuestDb'." "Green"
         return
     }
@@ -324,7 +440,12 @@ with psycopg.connect(host=host, port=port, user=su_user, password=su_pass, dbnam
                 cur.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(sql.Identifier(db), sql.Identifier(app_user)))
 print("PROVISIONED")
 '@
-    & $VenvPython -c $provisionPy $PgHost $PgPort $superUser $superPass $PgUser $PgPass $MainDb $GuestDb
+    $tmpProvision = New-TempPyFile $provisionPy
+    try {
+        & $VenvPython $tmpProvision $PgHost $PgPort $superUser $superPass $PgUser $PgPass $MainDb $GuestDb
+    } finally {
+        Remove-Item -Path $tmpProvision -Force -ErrorAction SilentlyContinue
+    }
     if ($LASTEXITCODE -ne 0) {
         throw "Could not provision PostgreSQL role '$PgUser' and databases '$MainDb' / '$GuestDb'."
     }
@@ -352,7 +473,7 @@ if ($Port -le 0) {
 Write-Step "PORT" "Using localhost port $Port" "Cyan"
 
 # 3. Parse PostgreSQL connection details from .env
-$dbJson = & $PythonExe -c "
+$dbParsePy = @'
 import os, json, urllib.parse
 u1 = urllib.parse.urlparse(os.environ.get('DATABASE_URL', 'postgres://campus_admin:CampusPass123!@127.0.0.1:5432/campus_nexus'))
 u2 = urllib.parse.urlparse(os.environ.get('GUEST_DEMO_DATABASE_URL', 'postgres://campus_admin:CampusPass123!@127.0.0.1:5432/campus_guest_demo'))
@@ -365,14 +486,20 @@ print(json.dumps({
     'main_db': u1.path.lstrip('/') or 'campus_nexus',
     'guest_db': u2.path.lstrip('/') or 'campus_guest_demo',
 }))
-"
+'@
+$tmpDbParse = New-TempPyFile $dbParsePy
+try {
+    $dbJson = & $PythonExe $tmpDbParse
+} finally {
+    Remove-Item -Path $tmpDbParse -Force -ErrorAction SilentlyContinue
+}
 $dbCfg = $dbJson | ConvertFrom-Json
 if ($dbCfg.scheme -notmatch "^postgres") {
     throw "demo.ps1 requires PostgreSQL in DATABASE_URL (found scheme '$($dbCfg.scheme)'). Update .env to use postgres://..."
 }
 
 # 4. PostgreSQL service + DB creation
-Ensure-PostgreSqlOnline -PgHost $dbCfg.host -PgPort ([int]$dbCfg.port) | Out-Null
+Ensure-PostgreSqlOnline -VenvPython $PythonExe -PgHost $dbCfg.host -PgPort ([int]$dbCfg.port)
 Ensure-PostgresDatabases -VenvPython $PythonExe -PgHost $dbCfg.host -PgPort ([int]$dbCfg.port) `
     -PgUser $dbCfg.user -PgPass $dbCfg.password -MainDb $dbCfg.main_db -GuestDb $dbCfg.guest_db
 
@@ -427,7 +554,17 @@ if (Test-TcpSocket "127.0.0.1" $Port 600) {
     throw "Port $Port on 127.0.0.1 is already in use. Stop the existing server or run with -Port <other>."
 }
 
-$redisInfo = (& $PythonExe -c "import os, json, urllib.parse; u = urllib.parse.urlparse(os.environ.get('REDIS_URL', 'redis://127.0.0.1:6379/0')); print(json.dumps({'host': u.hostname or '127.0.0.1', 'port': u.port or 6379}))") | ConvertFrom-Json
+$redisParsePy = @'
+import os, json, urllib.parse
+u = urllib.parse.urlparse(os.environ.get('REDIS_URL', 'redis://127.0.0.1:6379/0'))
+print(json.dumps({'host': u.hostname or '127.0.0.1', 'port': u.port or 6379}))
+'@
+$tmpRedisParse = New-TempPyFile $redisParsePy
+try {
+    $redisInfo = (& $PythonExe $tmpRedisParse) | ConvertFrom-Json
+} finally {
+    Remove-Item -Path $tmpRedisParse -Force -ErrorAction SilentlyContinue
+}
 $redisOnline = Test-TcpSocket $redisInfo.host ([int]$redisInfo.port) 400
 $channelNote = if ($redisOnline) { "RedisChannelLayer ($($redisInfo.host):$($redisInfo.port))" } else { "InMemoryChannelLayer (no Redis needed)" }
 
