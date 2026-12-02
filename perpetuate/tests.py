@@ -600,10 +600,44 @@ class PerpetuateDiscoveryModerationAndLoreTests(TestCase):
             first = seed_lore_data()
             self.assertEqual(first['resources_created'], 20)
             self.assertEqual(first['attachments_created'], 34)
+            self.assertEqual(ResourceAttachment.objects.count(), 34)
+
+            # All seeded LORE items belong exclusively to Abdus Samad Saiyed (2024BCSE065)
+            lore_qs = ResourceContribution.objects.all()
+            self.assertEqual(lore_qs.count(), 20)
+            self.assertEqual(
+                lore_qs.filter(
+                    contributor__enrollment_number='2024BCSE065',
+                    contributor_joining_year=2024,
+                    is_anonymous=False,
+                ).count(),
+                20,
+            )
+            author = User.objects.get(enrollment_number='2024BCSE065')
+            self.assertEqual(author.first_name, 'Abdus')
+            self.assertEqual(author.last_name, 'Samad Saiyed')
+
+            # Simulate an older DB where one LORE row was attributed to another student & anonymous
+            sample = lore_qs.first()
+            sample.contributor = self.senior
+            sample.contributor_joining_year = 2023
+            sample.is_anonymous = True
+            sample.save(update_fields=['contributor', 'contributor_joining_year', 'is_anonymous'])
+
             second = seed_lore_data()
             self.assertEqual(second['resources_created'], 0)
             self.assertEqual(second['skipped_existing'], 20)
+            self.assertEqual(second['reattributed'], 1)
+            sample.refresh_from_db()
+            self.assertEqual(sample.contributor_id, author.id)
+            self.assertEqual(sample.contributor_joining_year, 2024)
+            self.assertFalse(sample.is_anonymous)
             self.assertEqual(ResourceAttachment.objects.count(), 34)
+
+            leaders = get_trailblazers_leaderboard()
+            self.assertEqual(leaders[0]['enrollment_number'], '2024BCSE065')
+            self.assertEqual(leaders[0]['display_name'], 'Abdus Samad Saiyed')
+            self.assertEqual(leaders[0]['total_uploads'], 20)
 
     def test_pages_and_media_protection_render_cleanly(self):
         with override_settings(MEDIA_ROOT=self.media_dir):

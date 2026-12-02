@@ -9,11 +9,19 @@ from django.conf import settings
 from django.core.files.base import File
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.db.models import Q
 
 from accounts.models import User
 from perpetuate.management.commands.seed_curriculum import seed_curriculum_data
 from perpetuate.models import ResourceContribution, Subject
 from perpetuate.services.upload_service import attach_validated_files_to_resource, validate_perpetuate_file
+
+
+LORE_AUTHOR_ENROLLMENT = '2024BCSE065'
+LORE_AUTHOR_FIRST_NAME = 'Abdus'
+LORE_AUTHOR_LAST_NAME = 'Samad Saiyed'
+LORE_AUTHOR_EMAIL = 'asaiyed_2024BCSE065@nitsri.ac.in'
+LORE_AUTHOR_JOINING_YEAR = 2024
 
 
 LORE_MANIFEST = [
@@ -27,7 +35,7 @@ LORE_MANIFEST = [
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
         'likes_seed': 48,
-        'joining_year': 2023,
+        'joining_year': 2024,
         'is_anonymous': False,
         'files': ['4th-Sem-CSE/MidSem/Data Structures.png'],
     },
@@ -41,7 +49,7 @@ LORE_MANIFEST = [
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
         'likes_seed': 39,
-        'joining_year': 2023,
+        'joining_year': 2024,
         'is_anonymous': False,
         'files': ['4th-Sem-CSE/MidSem/Digital Electronics and Logic Design.png'],
     },
@@ -55,8 +63,8 @@ LORE_MANIFEST = [
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
         'likes_seed': 34,
-        'joining_year': 2023,
-        'is_anonymous': True,
+        'joining_year': 2024,
+        'is_anonymous': False,
         'files': ['4th-Sem-CSE/MidSem/Internet and Web Technologies.png'],
     },
     {
@@ -69,7 +77,7 @@ LORE_MANIFEST = [
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
         'likes_seed': 44,
-        'joining_year': 2023,
+        'joining_year': 2024,
         'is_anonymous': False,
         'files': ['4th-Sem-CSE/MidSem/Probability & Statistics.png'],
     },
@@ -97,7 +105,7 @@ LORE_MANIFEST = [
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
         'likes_seed': 51,
-        'joining_year': 2023,
+        'joining_year': 2024,
         'is_anonymous': False,
         'files': ['4th-Sem-CSE/MidSem/TOC-1.png', '4th-Sem-CSE/MidSem/TOC-2.png'],
     },
@@ -143,7 +151,7 @@ LORE_MANIFEST = [
         'academic_year_label': '2025',
         'likes_seed': 31,
         'joining_year': 2024,
-        'is_anonymous': True,
+        'is_anonymous': False,
         'files': ['5th-Sem-CSE/Midsem/Microprocessors.png'],
     },
     {
@@ -277,7 +285,7 @@ LORE_MANIFEST = [
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
         'likes_seed': 33,
-        'joining_year': 2023,
+        'joining_year': 2024,
         'is_anonymous': False,
         'files': ['Electives/Midsem/Applied Statistics.png'],
     },
@@ -292,7 +300,7 @@ LORE_MANIFEST = [
         'exam_type': 'ENDSEM',
         'academic_year_label': '2025',
         'likes_seed': 49,
-        'joining_year': 2023,
+        'joining_year': 2024,
         'is_anonymous': False,
         'files': ['Electives/Endsem/Applied Statistics.png'],
     },
@@ -335,26 +343,62 @@ LORE_MANIFEST = [
 ]
 
 
+def _resolve_lore_author(using: str = 'default') -> User:
+    """Resolve (or create for fresh/demo DBs) the sole LORE contributor: Abdus Samad Saiyed (2024BCSE065)."""
+    author = (
+        User.objects.using(using)
+        .filter(Q(enrollment_number=LORE_AUTHOR_ENROLLMENT) | Q(username=LORE_AUTHOR_ENROLLMENT))
+        .first()
+    )
+    if author is not None:
+        return author
+
+    author = User(
+        username=LORE_AUTHOR_ENROLLMENT,
+        enrollment_number=LORE_AUTHOR_ENROLLMENT,
+        first_name=LORE_AUTHOR_FIRST_NAME,
+        last_name=LORE_AUTHOR_LAST_NAME,
+        email=LORE_AUTHOR_EMAIL,
+        phone_number='9000000065',
+        gender='M',
+        verified=True,
+        is_active=True,
+    )
+    author.set_unusable_password()
+    author.save(using=using)
+    return author
+
+
 def seed_lore_data(using: str = 'default', lore_dir: Path | None = None) -> dict[str, int]:
     """Import all bundled LORE files idempotently into ResourceContribution & ResourceAttachment."""
     base_lore = lore_dir or (Path(settings.BASE_DIR) / 'LORE')
     if not Subject.objects.using(using).exists():
         seed_curriculum_data(using=using)
 
-    # Pick realistic senior contributors if seeded; otherwise attribute to Senior Batch cleanly
-    candidates = list(
-        User.objects.using(using)
-        .filter(is_active=True, is_deleted=False)
-        .exclude(username='GUEST_DEMO')
-        .order_by('id')[:5]
-    )
+    author = _resolve_lore_author(using=using)
 
-    stats = {'resources_created': 0, 'attachments_created': 0, 'deduped': 0, 'skipped_existing': 0}
+    stats = {
+        'resources_created': 0,
+        'attachments_created': 0,
+        'deduped': 0,
+        'skipped_existing': 0,
+        'reattributed': 0,
+    }
 
     with transaction.atomic(using=using):
-        for idx, item in enumerate(LORE_MANIFEST):
+        for item in LORE_MANIFEST:
             existing = ResourceContribution.objects.using(using).filter(title=item['title']).first()
             if existing is not None:
+                if (
+                    existing.contributor_id != author.id
+                    or existing.contributor_joining_year != LORE_AUTHOR_JOINING_YEAR
+                    or existing.is_anonymous
+                ):
+                    existing.contributor = author
+                    existing.contributor_joining_year = LORE_AUTHOR_JOINING_YEAR
+                    existing.is_anonymous = False
+                    existing.save(using=using, update_fields=['contributor', 'contributor_joining_year', 'is_anonymous'])
+                    stats['reattributed'] += 1
                 stats['skipped_existing'] += 1
                 continue
 
@@ -366,8 +410,6 @@ def seed_lore_data(using: str = 'default', lore_dir: Path | None = None) -> dict
                 subject = Subject.objects.using(using).filter(code=item['code']).first()
             if subject is None:
                 continue
-
-            contributor = candidates[idx % len(candidates)] if candidates else None
 
             opened_handles = []
             validated_files = []
@@ -399,9 +441,9 @@ def seed_lore_data(using: str = 'default', lore_dir: Path | None = None) -> dict
                     branch=item['branch'],
                     semester=item['semester'],
                     is_elective=bool(item.get('is_elective', False)),
-                    contributor=contributor,
-                    contributor_joining_year=item['joining_year'],
-                    is_anonymous=item['is_anonymous'],
+                    contributor=author,
+                    contributor_joining_year=LORE_AUTHOR_JOINING_YEAR,
+                    is_anonymous=False,
                     likes_count=item['likes_seed'],
                     status='ACTIVE',
                 )
@@ -442,6 +484,7 @@ class Command(BaseCommand):
             self.style.SUCCESS(
                 f"[{db}] LORE archive seeded: +{stats['resources_created']} resources, "
                 f"+{stats['attachments_created']} attachments ({stats['deduped']} SHA-256 deduped), "
-                f"{stats['skipped_existing']} skipped; total active={stats['total_resources']}."
+                f"{stats['reattributed']} re-attributed to {LORE_AUTHOR_ENROLLMENT}, "
+                f"{stats['skipped_existing']} existing; total active={stats['total_resources']}."
             )
         )
