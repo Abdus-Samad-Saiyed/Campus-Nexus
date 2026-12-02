@@ -95,7 +95,7 @@ function Ensure-VenvAndDeps([string]$RootDir, [switch]$SkipPip) {
             throw "Python 3.12+ was not found on PATH. Install Python from https://www.python.org/downloads/ and re-run .\demo.ps1."
         }
         Write-Step "PYTHON" "Using $($sysPy.Exe) (Python $($sysPy.Version))" "DarkGray"
-        & $sysPy.Exe @($sysPy.PrefixArgs + @("-m", "venv", "venv")) | Out-Host
+        & $sysPy.Exe @($sysPy.PrefixArgs + @("-m", "venv", "venv"))
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path $venvPython)) {
             throw "Failed to create virtual environment at venv/."
         }
@@ -112,18 +112,21 @@ function Ensure-VenvAndDeps([string]$RootDir, [switch]$SkipPip) {
         } catch { }
 
         if ($needsInstall -or -not (Test-Path (Join-Path $RootDir "venv\.demo_deps_installed"))) {
-            Write-Step "PIP" "Installing Python dependencies from requirements.txt..." "Yellow"
-            & $venvPython -m pip install --upgrade pip | Out-Host
-            & $venvPython -m pip install -r (Join-Path $RootDir "requirements.txt") | Out-Host
+            $reqPath = Join-Path $RootDir "requirements.txt"
+            $reqCount = @(Get-Content -Path $reqPath -Encoding UTF8 | Where-Object { $_.Trim() -and -not $_.Trim().StartsWith("#") }).Count
+            Write-Step "PIP" "Upgrading pip inside venv..." "Yellow"
+            & $venvPython -u -m pip install --upgrade pip --progress-bar on
+            Write-Step "PIP" "Installing $reqCount packages (+ dependencies) from requirements.txt (live progress below)..." "Yellow"
+            & $venvPython -u -m pip install --progress-bar on -r $reqPath
             if ($LASTEXITCODE -ne 0) {
                 throw "pip install -r requirements.txt failed."
             }
             "ok" | Set-Content -Path (Join-Path $RootDir "venv\.demo_deps_installed") -Encoding ASCII
+            Write-Step "PIP" "All Python dependencies installed cleanly." "Green"
         } else {
             Write-Step "PIP" "Required Python packages already installed." "Green"
         }
     }
-    return [string]$venvPython
 }
 
 function Ensure-EnvFile([string]$RootDir, [string]$VenvPython, [int]$TargetPort) {
@@ -313,8 +316,9 @@ Write-Host "====================================================================
 Write-Host "   CAMPUS NEXUS - SELF-CONTAINED LOCALHOST DEMO BOOTSTRAP" -ForegroundColor Yellow
 Write-Host "======================================================================" -ForegroundColor Cyan
 
-# 1. Virtualenv & dependencies
-$PythonExe = Ensure-VenvAndDeps -RootDir $ScriptDir -SkipPip:$SkipInstall
+# 1. Virtualenv & dependencies (not assigned so pip/python stream directly to TTY with live progress & ETA)
+Ensure-VenvAndDeps -RootDir $ScriptDir -SkipPip:$SkipInstall
+$PythonExe = Join-Path $ScriptDir "venv\Scripts\python.exe"
 
 # 2. .env setup & effective port resolution
 Ensure-EnvFile -RootDir $ScriptDir -VenvPython $PythonExe -TargetPort $(if ($Port -gt 0) { $Port } else { 8000 })
