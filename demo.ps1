@@ -408,45 +408,106 @@ print("OK")
 
     Write-Step "DB" "Databases or role '$PgUser' not yet provisioned on $($PgHost):$($PgPort)." "Yellow"
     $superUser = if ($env:PGUSER) { $env:PGUSER } else { "postgres" }
-    $superPass = $env:PGPASSWORD
-    if (-not $superPass) {
-        $sec = Read-Host "  Enter PostgreSQL superuser ('$superUser') password to create demo role & DBs" -AsSecureString
-        $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
-        try {
-            $superPass = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
-        } finally {
-            [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
-        }
-    }
 
     $provisionPy = @'
-import sys, psycopg
+import os, sys, psycopg
 from psycopg import sql
 
-host, port, su_user, su_pass, app_user, app_pass, main_db, guest_db = sys.argv[1:9]
+host, port, su_user, app_user, main_db, guest_db = sys.argv[1:7]
 port = int(port)
+su_pass = os.environ.get("CN_PG_SUPASS", "")
+app_pass = os.environ.get("CN_PG_APPPASS", "")
 
-with psycopg.connect(host=host, port=port, user=su_user, password=su_pass, dbname="postgres", autocommit=True) as conn:
-    with conn.cursor() as cur:
-        cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (app_user,))
-        if cur.fetchone():
-            cur.execute(sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD %s").format(sql.Identifier(app_user)), (app_pass,))
-        else:
-            cur.execute(sql.SQL("CREATE ROLE {} WITH LOGIN PASSWORD %s CREATEDB").format(sql.Identifier(app_user)), (app_pass,))
+try:
+    with psycopg.connect(host=host, port=port, user=su_user, password=su_pass, dbname="postgres", autocommit=True, connect_timeout=4) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (app_user,))
+            if cur.fetchone():
+                cur.execute(sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD {} SUPERUSER CREATEDB").format(sql.Identifier(app_user), sql.Literal(app_pass)))
+            else:
+                cur.execute(sql.SQL("CREATE ROLE {} WITH LOGIN PASSWORD {} SUPERUSER CREATEDB").format(sql.Identifier(app_user), sql.Literal(app_pass)))
 
-        for db in (main_db, guest_db):
-            cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (db,))
-            if not cur.fetchone():
-                cur.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(sql.Identifier(db), sql.Identifier(app_user)))
+            for db in (main_db, guest_db):
+                cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (db,))
+                if not cur.fetchone():
+                    cur.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(sql.Identifier(db), sql.Identifier(app_user)))
+
+    for db in (main_db, guest_db):
+        with psycopg.connect(host=host, port=port, user=su_user, password=su_pass, dbname=db, autocommit=True, connect_timeout=4) as db_conn:
+            with db_conn.cursor() as cur:
+                cur.execute("CREATE EXTENSION IF NOT EXISTS btree_gist")
+                cur.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+except psycopg.OperationalError as exc:
+    msg = str(exc).lower()
+    if "password authentication failed" in msg or "authentication failed" in msg or "no password supplied" in msg:
+        sys.exit(2)
+    raise
 print("PROVISIONED")
 '@
     $tmpProvision = New-TempPyFile $provisionPy
+    $provisioned = $false
+    $prevEap = $ErrorActionPreference
+    $prevSuPass = $env:CN_PG_SUPASS
+    $prevAppPass = $env:CN_PG_APPPASS
     try {
-        & $VenvPython $tmpProvision $PgHost $PgPort $superUser $superPass $PgUser $PgPass $MainDb $GuestDb
+        $ErrorActionPreference = "Continue"
+        $env:CN_PG_APPPASS = $PgPass
+
+        $autoCandidates = @()
+        if ($env:PGPASSWORD) {
+            $autoCandidates += $env:PGPASSWORD
+        } else {
+            $autoCandidates += @("postgres", "", $PgPass)
+        }
+
+        $nonAuthFailure = $false
+        foreach ($candPass in $autoCandidates) {
+            $env:CN_PG_SUPASS = $candPass
+            $out = & $VenvPython $tmpProvision $PgHost $PgPort $superUser $PgUser $MainDb $GuestDb 2>&1
+            if ($LASTEXITCODE -eq 0) {
+                $provisioned = $true
+                break
+            }
+            if ($LASTEXITCODE -ne 2) {
+                $nonAuthFailure = $true
+                $out | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+                break
+            }
+        }
+
+        if (-not $provisioned -and -not $nonAuthFailure) {
+            Write-Host "  Note: Fresh winget PostgreSQL installs default the '$superUser' password to 'postgres'." -ForegroundColor Gray
+            Write-Host "  If your existing PostgreSQL uses a custom password, enter it below (press Ctrl+C to abort)." -ForegroundColor Gray
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+                $sec = Read-Host "  Enter PostgreSQL superuser ('$superUser') password [$attempt/3]" -AsSecureString
+                $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
+                try {
+                    $enteredPass = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+                } finally {
+                    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+                }
+                $env:CN_PG_SUPASS = $enteredPass
+                $out = & $VenvPython $tmpProvision $PgHost $PgPort $superUser $PgUser $MainDb $GuestDb 2>&1
+                if ($LASTEXITCODE -eq 0) {
+                    $provisioned = $true
+                    break
+                }
+                if ($LASTEXITCODE -eq 2) {
+                    Write-Host "  Authentication failed for user '$superUser'. Please check the password and try again." -ForegroundColor Yellow
+                } else {
+                    $out | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+                    break
+                }
+            }
+        }
     } finally {
+        $env:CN_PG_SUPASS = $prevSuPass
+        $env:CN_PG_APPPASS = $prevAppPass
+        $ErrorActionPreference = $prevEap
         Remove-Item -Path $tmpProvision -Force -ErrorAction SilentlyContinue
     }
-    if ($LASTEXITCODE -ne 0) {
+
+    if (-not $provisioned) {
         throw "Could not provision PostgreSQL role '$PgUser' and databases '$MainDb' / '$GuestDb'."
     }
     Write-Step "DB" "Provisioned '$PgUser', '$MainDb', and '$GuestDb' cleanly." "Green"
