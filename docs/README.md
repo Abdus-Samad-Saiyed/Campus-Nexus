@@ -6,7 +6,7 @@ Reviewed 2026-11-12. These guides describe the repository as inspected on that d
 
 | Need | Document |
 | --- | --- |
-| Set up a local checkout | [Root README](../README.md) |
+| Quickstart a fresh clone (`.\demo.ps1`) & local setup | [Root README](../README.md) & [Demo Guide](../demo.md) |
 | Understand known documentation and code discrepancies | [Documentation audit](DOCUMENTATION_AUDIT.md) |
 | Find the main apps, settings, entry points, and routes | [Architecture](ARCHITECTURE.md) |
 | Integrate with HTTP and WebSocket endpoints | [API reference](API_REFERENCE.md) |

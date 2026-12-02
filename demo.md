@@ -5,6 +5,17 @@
 - **Shared Password (All Demo & Test Accounts):** `DemoPass123!`
 - **2FA:** Disabled on demo/test accounts for instant sign-in.
 
+## Quick Launch (`demo.ps1`)
+
+On Windows PowerShell after cloning the repository, bootstrap everything (virtualenv, dependencies, `.env`, PostgreSQL databases, migrations, demo users, curriculum, `LORE/` archive, and localhost server) with one command:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+.\demo.ps1
+```
+
+Optional flags: `-Port 8080`, `-ResetDemoData`, `-SkipInstall`, `-NoLaunch`, `-NoOpen`.
+
 ---
 
 ## 1. Test & Debug Accounts (Paired by Role & Gender)

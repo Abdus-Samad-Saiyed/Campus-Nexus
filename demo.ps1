@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Self-contained Campus Nexus local demo bootstrap & launcher (PostgreSQL-only, localhost:8000).
 
@@ -188,12 +188,28 @@ function Install-PostgreSqlGuided {
         return $false
     }
 
-    Write-Step "POSTGRES" "Installing PostgreSQL via winget (follow any installer prompt)..." "Cyan"
-    & $winget.Source install -e --id PostgreSQL.PostgreSQL --accept-source-agreements --accept-package-agreements | Out-Host
+    $candidates = @("PostgreSQL.PostgreSQL.18", "PostgreSQL.PostgreSQL.17", "PostgreSQL.PostgreSQL.16")
+    $selectedId = $null
+    foreach ($pkgId in $candidates) {
+        & $winget.Source show -e --id $pkgId --accept-source-agreements 2>$null | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            $selectedId = $pkgId
+            break
+        }
+    }
+    if (-not $selectedId) {
+        $selectedId = "PostgreSQL.PostgreSQL.18"
+    }
+
+    Write-Step "POSTGRES" "Installing $selectedId via winget (follow any installer prompt)..." "Cyan"
+    Write-Host "  Tip: Remember the 'postgres' superuser password you enter in the installer — demo setup will ask for it next." -ForegroundColor Gray
+    & $winget.Source install -e --id $selectedId --accept-source-agreements --accept-package-agreements | Out-Host
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "  winget PostgreSQL installation did not complete cleanly (exit code $LASTEXITCODE)." -ForegroundColor Red
+        Write-Host "  winget PostgreSQL installation ($selectedId) did not complete cleanly (exit code $LASTEXITCODE)." -ForegroundColor Red
+        Write-Host "  You can also install PostgreSQL manually from: https://www.postgresql.org/download/windows/" -ForegroundColor White
         return $false
     }
+    Start-Sleep -Seconds 2
     return $true
 }
 
@@ -228,6 +244,10 @@ function Ensure-PostgreSqlOnline([string]$PgHost, [int]$PgPort) {
         $installed = Install-PostgreSqlGuided
         if (-not $installed) {
             throw "PostgreSQL is required for Campus Nexus."
+        }
+        if (Test-TcpSocket $PgHost $PgPort) {
+            Write-Step "POSTGRES" "PostgreSQL socket is now ONLINE on $($PgHost):$($PgPort)." "Green"
+            return $true
         }
         $pgInfo = Get-PgInstallStatus
     }
