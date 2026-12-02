@@ -18,12 +18,16 @@ from perpetuate.views import (
     toggle_like_view,
     toggle_list_item_view,
     trailblazers_view,
+    unlock_access_view,
+    unlock_signin_view,
 )
 
 app_name = 'perpetuate'
 
 urlpatterns = [
     path('', archive_index_view, name='archive_index'),
+    path('unlock/', unlock_access_view, name='unlock_access'),
+    path('unlock/signin/', unlock_signin_view, name='unlock_signin'),
     path('subjects-partial/', subject_options_partial, name='subject_options_partial'),
     path('contribute/', contribute_resource_view, name='contribute'),
     path('trailblazers/', trailblazers_view, name='trailblazers'),

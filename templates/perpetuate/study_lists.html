@@ -1,44 +1,72 @@
 {% extends 'perpetuate/base.html' %}
 
 {% block perpetuate_content %}
+{% if not has_full_access %}
+    {% include 'perpetuate/partials/access_lock_card.html' with lock_title='Personal Study Lists Are Locked' lock_message='Create your own NIT Srinagar student account or sign in to star question papers, build Read Later queues, and organize custom exam prep folders.' %}
+{% endif %}
 <div class="row g-4">
     <!-- Left Sidebar / Mobile Folder Switcher -->
     <div class="col-lg-4">
         <div class="perp-surface p-3 rounded-4 mb-3">
-            <h6 class="fw-bold perp-heading mb-3">
-                <i class="bi bi-bookmarks-fill perp-accent me-1.5"></i>Your Study Lists
-            </h6>
-            <div class="d-flex flex-column gap-2 mb-3">
-                {% for lst in user_lists %}
-                    <div class="d-flex align-items-center gap-1">
-                        <a href="?list={{ lst.id }}"
-                           class="btn btn-sm flex-grow-1 text-start d-flex justify-content-between align-items-center {% if active_list and active_list.id == lst.id %}btn-green{% else %}btn-dark-custom{% endif %}">
-                            <span>
-                                <i class="bi {% if lst.system_kind == 'STARRED' %}bi-star-fill{% elif lst.system_kind == 'READ_LATER' %}bi-clock-fill{% else %}bi-folder2-open{% endif %} me-1.5"></i>
-                                {{ lst.name }}
-                            </span>
-                            <span class="badge bg-black bg-opacity-25">{{ lst.items_count }}</span>
-                        </a>
-                        {% if lst.system_kind == 'CUSTOM' %}
-                            <form method="post" action="{% url 'perpetuate:delete_study_list' lst.id %}">
-                                {% csrf_token %}
-                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete custom list">
-                                    <i class="bi bi-trash"></i>
-                                </button>
-                            </form>
-                        {% endif %}
-                    </div>
-                {% endfor %}
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold perp-heading mb-0">
+                    <i class="bi bi-bookmarks-fill perp-accent me-2"></i>Your Study Lists
+                </h6>
+                {% if not has_full_access %}
+                    <span class="badge perp-lock-badge"><i class="bi bi-lock-fill me-1"></i>Locked</span>
+                {% endif %}
             </div>
-
-            <form method="post" action="{% url 'perpetuate:create_study_list' %}" class="pt-3 border-top border-secondary border-opacity-25">
-                {% csrf_token %}
-                <label class="form-label small fw-semibold perp-muted mb-1">Create New Study List</label>
-                <div class="input-group input-group-sm">
-                    <input type="text" name="name" maxlength="80" required class="form-control perp-input" placeholder="e.g. 5th Sem Endsem Prep">
-                    <button type="submit" class="btn btn-green">Add</button>
+            {% if has_full_access %}
+                <div class="d-flex flex-column gap-2 mb-3">
+                    {% for lst in user_lists %}
+                        <div class="d-flex align-items-center gap-1">
+                            <a href="?list={{ lst.id }}"
+                               class="btn btn-sm flex-grow-1 text-start d-flex justify-content-between align-items-center {% if active_list and active_list.id == lst.id %}btn-green{% else %}btn-dark-custom{% endif %}">
+                                <span>
+                                    <i class="bi {% if lst.system_kind == 'STARRED' %}bi-star-fill{% elif lst.system_kind == 'READ_LATER' %}bi-clock-fill{% else %}bi-folder2-open{% endif %} me-2"></i>
+                                    {{ lst.name }}
+                                </span>
+                                <span class="badge bg-black bg-opacity-25">{{ lst.items_count }}</span>
+                            </a>
+                            {% if lst.system_kind == 'CUSTOM' %}
+                                <form method="post" action="{% url 'perpetuate:delete_study_list' lst.id %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete custom list">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
                 </div>
-            </form>
+
+                <form method="post" action="{% url 'perpetuate:create_study_list' %}" class="pt-3 border-top border-secondary border-opacity-25">
+                    {% csrf_token %}
+                    <label class="form-label small fw-semibold perp-muted mb-1">Create New Study List</label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" name="name" maxlength="80" required class="form-control perp-input" placeholder="e.g. 5th Sem Endsem Prep">
+                        <button type="submit" class="btn btn-green">Add</button>
+                    </div>
+                </form>
+            {% else %}
+                <div class="perp-locked-body d-flex flex-column gap-2 mb-3">
+                    <div class="btn btn-sm btn-dark-custom text-start d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-star-fill text-warning me-2"></i>Starred</span>
+                        <i class="bi bi-lock-fill text-warning"></i>
+                    </div>
+                    <div class="btn btn-sm btn-dark-custom text-start d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-clock-fill perp-accent-cyan me-2"></i>Read Later</span>
+                        <i class="bi bi-lock-fill text-warning"></i>
+                    </div>
+                </div>
+                <div class="pt-3 border-top border-secondary border-opacity-25 perp-locked-body">
+                    <label class="form-label small fw-semibold perp-muted mb-1">Create New Study List</label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" disabled class="form-control perp-input" placeholder="Sign in to create lists">
+                        <button type="button" disabled class="btn btn-outline-warning"><i class="bi bi-lock-fill"></i></button>
+                    </div>
+                </div>
+            {% endif %}
         </div>
     </div>
 
@@ -47,13 +75,27 @@
         <div class="perp-surface p-3 p-md-4 rounded-4">
             <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-secondary border-opacity-25">
                 <h5 class="fw-bold perp-heading mb-0">
-                    {% if active_list %}{{ active_list.name }}{% else %}Study List{% endif %}
+                    {% if not has_full_access %}Study Collections Preview{% elif active_list %}{{ active_list.name }}{% else %}Study List{% endif %}
                 </h5>
-                <span class="small perp-muted">{{ items|length }} item{{ items|length|pluralize }}</span>
+                {% if has_full_access %}
+                    <span class="small perp-muted">{{ items|length }} item{{ items|length|pluralize }}</span>
+                {% else %}
+                    <span class="badge perp-lock-badge"><i class="bi bi-lock-fill me-1"></i>Account Required</span>
+                {% endif %}
             </div>
 
-            {% if items %}
-                <div class="d-flex flex-column gap-2.5">
+            {% if not has_full_access %}
+                <div class="text-center py-4">
+                    <i class="bi bi-bookmarks fs-1 perp-accent-amber d-block mb-2"></i>
+                    <h6 class="fw-bold perp-heading">Bookmark Papers &amp; Organize Exam Prep</h6>
+                    <p class="small perp-muted mx-auto mb-3" style="max-width: 440px;">
+                        Once you register or sign in as a student, you can star any question paper from the archive and group materials into custom semester folders.
+                    </p>
+                    <a href="{% url 'apply_account' %}" class="btn btn-green btn-sm px-3 me-1">Create Student Account</a>
+                    <a href="{% url 'perpetuate:unlock_signin' %}?next={{ request.get_full_path|urlencode }}" class="btn btn-dark-custom btn-sm px-3">Sign In</a>
+                </div>
+            {% elif items %}
+                <div class="d-flex flex-column gap-3">
                     {% for item in items %}
                         <div class="perp-surface-subtle p-3 rounded-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
                             <div>
@@ -65,7 +107,7 @@
                                 </a>
                                 <div class="small perp-muted">
                                     {{ item.resource.subject.title }} &middot;
-                                    <i class="bi bi-heart-fill text-danger me-0.5"></i>{{ item.resource.likes_count }}
+                                    <i class="bi bi-heart-fill text-danger me-1"></i>{{ item.resource.likes_count }}
                                 </div>
                             </div>
                             <div class="d-flex gap-2 flex-shrink-0">

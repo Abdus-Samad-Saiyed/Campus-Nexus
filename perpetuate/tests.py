@@ -192,7 +192,12 @@ from perpetuate.services.catalog_service import (
     get_batch_footprint_summary,
     get_trailblazers_leaderboard,
 )
-from perpetuate.services.upload_service import PERPETUATE_MAX_FILE_BYTES, validate_perpetuate_file
+from perpetuate.services.upload_service import (
+    PERPETUATE_MAX_FILE_BYTES,
+    attach_validated_files_to_resource,
+    validate_perpetuate_file,
+    validate_perpetuate_file_batch,
+)
 
 
 def _make_png_upload(name: str = 'notes.png', color: tuple = (20, 180, 90)) -> SimpleUploadedFile:
@@ -279,7 +284,7 @@ class PerpetuateAccessControlTests(TestCase):
         self.assertTrue(resp_filtered.context['attempted_unlock'])
         self.assertEqual(len(resp_filtered.context['resources']), 10)
 
-        # Guest Demo is also restricted to Top 10 and blocked from detail/contribute/lists
+        # Guest Demo is restricted to Top 10: CAN view Top-10 papers inline, blocked from #11+ & offline downloads
         self.client.get(reverse('enter_guest_demo'))
         demo_index = self.client.get(reverse('perpetuate:archive_index'))
         self.assertEqual(demo_index.status_code, 200)
@@ -287,15 +292,80 @@ class PerpetuateAccessControlTests(TestCase):
         self.assertTrue(demo_index.context['is_demo_visitor'])
         self.assertEqual(len(demo_index.context['resources']), 10)
 
+        top_paper = self.resources[-1]      # likes_count=45 (#1 most liked)
+        outside_paper = self.resources[0]   # likes_count=3 (#15, outside Top 10)
+
+        with override_settings(MEDIA_ROOT=self.media_dir):
+            ok, err, validated = validate_perpetuate_file_batch([_make_png_upload('top10.png')])
+            self.assertTrue(ok, err)
+            attach_validated_files_to_resource(resource=top_paper, validated_files=validated)
+            top_att = top_paper.attachments.first()
+
+            ok2, err2, validated2 = validate_perpetuate_file_batch([_make_png_upload('outside15.png', color=(90, 40, 200))])
+            self.assertTrue(ok2, err2)
+            attach_validated_files_to_resource(resource=outside_paper, validated_files=validated2)
+            outside_att = outside_paper.attachments.first()
+
+            # Top 10 paper detail + inline attachment view are unlocked for Guest Demo
+            top_detail = self.client.get(reverse('perpetuate:resource_detail', args=[top_paper.id]))
+            self.assertEqual(top_detail.status_code, 200)
+            self.assertFalse(top_detail.context['has_full_access'])
+            self.assertContains(top_detail, 'Student Account Required')
+
+            inline_resp = self.client.get(reverse('perpetuate:download_attachment', args=[top_att.id]) + '?inline=1')
+            self.assertEqual(inline_resp.status_code, 200)
+            _ = b''.join(inline_resp.streaming_content)
+            if getattr(inline_resp, 'file_to_stream', None):
+                inline_resp.file_to_stream.close()
+
+            # Offline download (no inline=1) and outside-Top-10 papers route to dedicated unlock gate
+            dl_blocked = self.client.get(reverse('perpetuate:download_attachment', args=[top_att.id]))
+            self.assertEqual(dl_blocked.status_code, 302)
+            self.assertIn('/perpetuate/unlock/', dl_blocked['Location'])
+
+            out_detail = self.client.get(reverse('perpetuate:resource_detail', args=[outside_paper.id]))
+            self.assertEqual(out_detail.status_code, 302)
+            self.assertIn('/perpetuate/unlock/', out_detail['Location'])
+
+            out_inline = self.client.get(reverse('perpetuate:download_attachment', args=[outside_att.id]) + '?inline=1')
+            self.assertEqual(out_inline.status_code, 302)
+            self.assertIn('/perpetuate/unlock/', out_inline['Location'])
+
+        # Upload, Study Lists, and Aliases pages open cleanly with explicit Lock UI (never bounce to dashboard)
         for url in (
             reverse('perpetuate:contribute'),
             reverse('perpetuate:study_lists'),
             reverse('perpetuate:propose_alias'),
-            reverse('perpetuate:resource_detail', args=[self.resources[-1].id]),
         ):
             r = self.client.get(url)
-            self.assertEqual(r.status_code, 302)
-            self.assertIn('/login/', r['Location'])
+            self.assertEqual(r.status_code, 200)
+            self.assertFalse(r.context['has_full_access'])
+            self.assertContains(r, 'Student Account Required')
+
+        # Mutations & locked actions route cleanly to dedicated unlock gate
+        for post_url in (
+            reverse('perpetuate:contribute'),
+            reverse('perpetuate:create_study_list'),
+            reverse('perpetuate:propose_alias'),
+            reverse('perpetuate:toggle_like', args=[top_paper.id]),
+            reverse('perpetuate:toggle_list_item', args=[top_paper.id]),
+            reverse('perpetuate:report_resource', args=[top_paper.id]),
+        ):
+            pr = self.client.post(post_url, data={})
+            self.assertEqual(pr.status_code, 302)
+            self.assertIn('/perpetuate/unlock/', pr['Location'])
+
+        gate = self.client.get(reverse('perpetuate:unlock_access') + '?feature=contribute')
+        self.assertEqual(gate.status_code, 200)
+        self.assertContains(gate, 'Create Student Account')
+        self.assertContains(gate, reverse('perpetuate:unlock_signin'))
+
+        # Clicking Sign In from Guest Demo logs out GUEST_DEMO and opens /login/ instead of bouncing to /dashboard/
+        signin_redirect = self.client.get(reverse('perpetuate:unlock_signin') + '?next=/perpetuate/contribute/')
+        self.assertEqual(signin_redirect.status_code, 302)
+        self.assertIn('/login/', signin_redirect['Location'])
+        login_page = self.client.get(signin_redirect['Location'])
+        self.assertEqual(login_page.status_code, 200)
 
     def test_verified_and_unverified_students_have_full_read_search_and_contribute_access(self):
         for user in (self.verified_student, self.unverified_student):

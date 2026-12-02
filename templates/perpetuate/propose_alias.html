@@ -1,30 +1,46 @@
 {% extends 'perpetuate/base.html' %}
 
 {% block perpetuate_content %}
+{% if not has_full_access %}
+    {% include 'perpetuate/partials/access_lock_card.html' with lock_title='Submitting Course Aliases Is Locked' lock_message='You can browse existing campus course nicknames below. Register or sign in with your NIT Srinagar student ID to propose new aliases.' %}
+{% endif %}
 <div class="row g-4">
     <div class="col-lg-5">
         <div class="perp-surface p-3 p-md-4 rounded-4 mb-3">
-            <h5 class="fw-bold perp-heading mb-1">
-                <i class="bi bi-tags-fill perp-accent me-2"></i>Propose a Subject Alias
-            </h5>
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <h5 class="fw-bold perp-heading mb-0">
+                    <i class="bi bi-tags-fill perp-accent me-2"></i>Propose a Subject Alias
+                </h5>
+                {% if not has_full_access %}
+                    <span class="badge perp-lock-badge"><i class="bi bi-lock-fill me-1"></i>Locked</span>
+                {% endif %}
+            </div>
             <p class="small perp-muted mb-3">
                 Help peers find courses by campus nicknames (like <code>DAA</code>, <code>TOC</code>, <code>DELD</code>). Aliases cannot overlap across subjects and require admin approval.
             </p>
 
             <form method="post" class="d-flex flex-column gap-3">
                 {% csrf_token %}
-                <div>
-                    <label class="form-label small fw-semibold perp-heading">Canonical Course</label>
-                    {{ form.subject }}
-                </div>
-                <div>
-                    <label class="form-label small fw-semibold perp-heading">Proposed Alias / Nickname</label>
-                    {{ form.alias }}
-                    {% if form.alias.errors %}
-                        <div class="text-danger small mt-1">{{ form.alias.errors|join:", " }}</div>
+                <fieldset {% if not has_full_access %}disabled class="perp-locked-body d-flex flex-column gap-3 border-0 p-0 m-0"{% else %}class="d-flex flex-column gap-3 border-0 p-0 m-0"{% endif %}>
+                    <div>
+                        <label class="form-label small fw-semibold perp-heading">Canonical Course</label>
+                        {{ form.subject }}
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold perp-heading">Proposed Alias / Nickname</label>
+                        {{ form.alias }}
+                        {% if form.alias.errors %}
+                            <div class="text-danger small mt-1">{{ form.alias.errors|join:", " }}</div>
+                        {% endif %}
+                    </div>
+                    {% if has_full_access %}
+                        <button type="submit" class="btn btn-green fw-semibold">Submit for Admin Review</button>
+                    {% else %}
+                        <button type="button" disabled class="btn btn-outline-warning fw-semibold">
+                            <i class="bi bi-lock-fill me-1"></i>Sign In to Propose Alias
+                        </button>
                     {% endif %}
-                </div>
-                <button type="submit" class="btn btn-green fw-semibold">Submit for Admin Review</button>
+                </fieldset>
             </form>
         </div>
 
@@ -55,7 +71,7 @@
             <div class="row g-2">
                 {% for al in approved_aliases %}
                     <div class="col-12 col-sm-6">
-                        <div class="perp-surface-subtle p-2.5 rounded-3 d-flex justify-content-between align-items-center gap-2">
+                        <div class="perp-surface-subtle p-3 rounded-3 d-flex justify-content-between align-items-center gap-2">
                             <span class="badge bg-success-subtle text-success border border-success-subtle">{{ al.alias }}</span>
                             <span class="small perp-muted text-truncate" title="{{ al.subject.code }} — {{ al.subject.title }}">
                                 {{ al.subject.code }} &middot; {{ al.subject.title }}

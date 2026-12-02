@@ -4,6 +4,7 @@ import os
 from urllib.parse import quote
 
 from django.contrib import messages
+from django.contrib.auth import logout as auth_logout
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -12,6 +13,7 @@ from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from accounts.demo import is_guest_demo
@@ -43,6 +45,7 @@ from perpetuate.services.catalog_service import (
     filter_subjects_by_scope,
     get_batch_footprint_summary,
     get_trailblazers_leaderboard,
+    is_resource_in_preview_top_ten,
     propose_subject_alias,
     query_resources,
     recategorize_misc_resource,
@@ -65,25 +68,118 @@ SORT_CHOICES = [
 ]
 
 
-def _lure_redirect(request, message: str | None = None):
-    """Redirect logged-out or GUEST_DEMO users with a crisp conversion prompt."""
-    default_msg = (
-        "Guest Demo Mode previews the top 10 most-liked resources. Sign up or sign in as an NIT Srinagar student "
-        "to search, download, save lists, or contribute."
-        if is_guest_demo(request)
-        else "Sign in or register as an NIT Srinagar student to search, view all materials, download files, or contribute."
+_UNLOCK_FEATURES = {
+    'contribute': (
+        'Leave a Footprint (Upload)',
+        'Only registered NIT Srinagar students can upload question papers, notes, or Google Drive bundles to PERPETUATE.',
+        'bi-cloud-arrow-up-fill',
+    ),
+    'study_lists': (
+        'Personal Study Lists',
+        'Starred papers, Read Later queues, and custom exam folders require your own student account.',
+        'bi-bookmarks-fill',
+    ),
+    'aliases': (
+        'Propose Subject Aliases',
+        'Submitting campus course nicknames for moderator approval requires a student account.',
+        'bi-tags-fill',
+    ),
+    'download': (
+        'Offline File Downloads',
+        'You can preview the Top 10 most-liked papers inline right away. Sign in or register to download files offline or access the entire archive.',
+        'bi-download',
+    ),
+    'like': (
+        'Upvote Resources',
+        'Liking and ranking papers in PERPETUATE is restricted to signed-in NIT Srinagar students.',
+        'bi-heart-fill',
+    ),
+    'report': (
+        'Report Content',
+        'Filing moderation or miscategorization reports requires a signed-in student account.',
+        'bi-flag-fill',
+    ),
+    'search': (
+        'Full Archive Search & Filters',
+        'Filtering by branch, semester, exam type, or subject alias across all archived footprints requires a student account.',
+        'bi-search',
+    ),
+    'full_archive': (
+        'Full Academic Vault Access',
+        'Preview visitors can view the Top 10 most-liked papers. Sign in or create a student account to unlock all semesters, electives, and archives.',
+        'bi-journals',
+    ),
+}
+
+
+def _safe_local_next(request, raw_next: str | None, fallback: str = '') -> str:
+    default_next = fallback or reverse('perpetuate:archive_index')
+    if not raw_next:
+        return default_next
+    if url_has_allowed_host_and_scheme(
+        raw_next,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return raw_next
+    return default_next
+
+
+def _lure_redirect(request, message: str | None = None, feature: str = 'full_archive'):
+    """Route guests / logged-out users on locked actions to the dedicated PERPETUATE unlock gate."""
+    next_url = _safe_local_next(request, request.get_full_path())
+    unlock_url = (
+        f"{reverse('perpetuate:unlock_access')}?feature={quote(feature)}&next={quote(next_url, safe='/')}"
     )
-    msg = message or default_msg
+    msg = message or _UNLOCK_FEATURES.get(feature, _UNLOCK_FEATURES['full_archive'])[1]
     if request.headers.get('HX-Request') == 'true':
-        messages.info(request, msg)
         resp = HttpResponse(status=200)
-        resp['HX-Redirect'] = f"{reverse('login')}?next={quote(request.get_full_path(), safe='/')}"
+        resp['HX-Redirect'] = unlock_url
         return resp
     if 'application/json' in request.headers.get('Accept', ''):
-        return JsonResponse({'status': 'error', 'code': 'AUTH_REQUIRED', 'error': msg}, status=403)
-    messages.info(request, msg)
-    next_url = quote(request.get_full_path(), safe='/')
-    return redirect(f"{reverse('login')}?next={next_url}")
+        return JsonResponse(
+            {'status': 'error', 'code': 'AUTH_REQUIRED', 'error': msg, 'unlock_url': unlock_url},
+            status=403,
+        )
+    return redirect(unlock_url)
+
+
+def unlock_access_view(request):
+    """Dedicated explicit gate prompting guest/anonymous visitors to register or sign in as a student."""
+    next_url = _safe_local_next(request, request.GET.get('next'))
+    if user_has_full_perpetuate_access(request):
+        return redirect(next_url)
+
+    feature = (request.GET.get('feature') or 'full_archive').strip()
+    if feature not in _UNLOCK_FEATURES:
+        feature = 'full_archive'
+    feature_title, feature_desc, feature_icon = _UNLOCK_FEATURES[feature]
+    signin_url = f"{reverse('perpetuate:unlock_signin')}?next={quote(next_url, safe='/')}"
+    return render(
+        request,
+        'perpetuate/unlock_gate.html',
+        {
+            'feature': feature,
+            'feature_title': feature_title,
+            'feature_desc': feature_desc,
+            'feature_icon': feature_icon,
+            'next_url': next_url,
+            'signin_url': signin_url,
+            'is_demo_visitor': is_guest_demo(request),
+            'total_active_count': ResourceContribution.objects.filter(status='ACTIVE').count(),
+            'total_subjects_count': Subject.objects.filter(is_active=True).exclude(course_kind='MISC').count(),
+        },
+    )
+
+
+def unlock_signin_view(request):
+    """Exit ephemeral GUEST_DEMO cleanly (if active) before opening the student sign-in screen."""
+    next_url = _safe_local_next(request, request.GET.get('next'))
+    if is_guest_demo(request):
+        if request.user.is_authenticated:
+            auth_logout(request)
+        request.session.pop('is_guest_demo', None)
+    return redirect(f"{reverse('login')}?next={quote(next_url, safe='/')}")
 
 
 def _build_archive_context(request, has_full_access: bool) -> dict:
@@ -201,7 +297,7 @@ def archive_index_view(request):
     ctx = _build_archive_context(request, has_full)
 
     if not has_full and ctx['attempted_unlock'] and request.headers.get('HX-Request') == 'true':
-        return _lure_redirect(request)
+        return _lure_redirect(request, feature='search')
 
     if request.headers.get('HX-Request') == 'true' and has_full:
         return render(request, 'perpetuate/partials/resource_results.html', ctx)
@@ -238,11 +334,27 @@ def subject_options_partial(request):
 
 
 def contribute_resource_view(request):
-    """Allow verified and non-verified students (excluding GUEST_DEMO) to contribute footprints."""
-    if not user_has_full_perpetuate_access(request):
-        return _lure_redirect(
+    """Allow verified and non-verified students (excluding GUEST_DEMO) to contribute footprints.
+    Guests and anonymous visitors can open the page in locked preview mode.
+    """
+    has_full = user_has_full_perpetuate_access(request)
+    if not has_full:
+        if request.method == 'POST':
+            return _lure_redirect(
+                request,
+                'Sign up or sign in as a student to contribute PYQs, notes, or Google Drive archives.',
+                feature='contribute',
+            )
+        return render(
             request,
-            'Sign up or sign in as a student to contribute PYQs, notes, or Google Drive archives.',
+            'perpetuate/contribute.html',
+            {
+                'form': ResourceSubmissionForm(),
+                'has_full_access': False,
+                'is_demo_visitor': is_guest_demo(request),
+                'max_file_mb': PERPETUATE_MAX_FILE_MB,
+                'max_files': PERPETUATE_MAX_FILES_PER_UPLOAD,
+            },
         )
 
     if request.method == 'POST':
@@ -304,6 +416,8 @@ def contribute_resource_view(request):
         'perpetuate/contribute.html',
         {
             'form': form,
+            'has_full_access': True,
+            'is_demo_visitor': False,
             'max_file_mb': PERPETUATE_MAX_FILE_MB,
             'max_files': PERPETUATE_MAX_FILES_PER_UPLOAD,
         },
@@ -311,10 +425,10 @@ def contribute_resource_view(request):
 
 
 def resource_detail_view(request, resource_id):
-    """Full viewer & download page for an individual contribution (requires student auth)."""
-    if not user_has_full_perpetuate_access(request):
-        return _lure_redirect(request)
-
+    """Viewer & download page for an individual contribution.
+    Public and GUEST_DEMO users can view the Top 10 most-liked papers inline;
+    remaining papers and interactive actions require a student account.
+    """
     resource = get_object_or_404(
         ResourceContribution.objects.select_related('subject', 'contributor', 'moderated_by')
         .prefetch_related('attachments__stored_file', 'subject__aliases'),
@@ -323,29 +437,40 @@ def resource_detail_view(request, resource_id):
     if resource.status == 'REMOVED' and not request.user.is_staff:
         raise Http404('This contribution has been removed by an administrator.')
 
-    is_liked = ResourceLike.objects.filter(resource=resource, user=request.user).exists()
-    user_lists = ensure_default_study_lists(request.user)
-    saved_list_ids = set(
-        StudyListItem.objects.filter(study_list__owner=request.user, resource=resource).values_list(
-            'study_list_id', flat=True
+    has_full = user_has_full_perpetuate_access(request)
+    if not has_full and not is_resource_in_preview_top_ten(resource.pk):
+        return _lure_redirect(request, feature='full_archive')
+
+    if has_full:
+        is_liked = ResourceLike.objects.filter(resource=resource, user=request.user).exists()
+        user_lists = ensure_default_study_lists(request.user)
+        saved_list_ids = set(
+            StudyListItem.objects.filter(study_list__owner=request.user, resource=resource).values_list(
+                'study_list_id', flat=True
+            )
         )
-    )
-    report_form = ResourceReportForm()
-    misc_form = (
-        MiscRecategorizeForm(initial={'branch': resource.branch})
-        if request.user.is_staff
-        else None
-    )
+        misc_form = (
+            MiscRecategorizeForm(initial={'branch': resource.branch})
+            if request.user.is_staff
+            else None
+        )
+    else:
+        is_liked = False
+        user_lists = []
+        saved_list_ids = set()
+        misc_form = None
 
     return render(
         request,
         'perpetuate/resource_detail.html',
         {
             'resource': resource,
+            'has_full_access': has_full,
+            'is_demo_visitor': is_guest_demo(request),
             'is_liked': is_liked,
             'user_lists': user_lists,
             'saved_list_ids': saved_list_ids,
-            'report_form': report_form,
+            'report_form': ResourceReportForm(),
             'misc_form': misc_form,
             'approved_aliases': resource.subject.aliases.filter(status='APPROVED'),
         },
@@ -353,10 +478,9 @@ def resource_detail_view(request, resource_id):
 
 
 def download_attachment_view(request, attachment_id):
-    """Protected file stream enforcing student login, non-guest access, and standardized filename."""
-    if not user_has_full_perpetuate_access(request):
-        return _lure_redirect(request)
-
+    """Protected file stream. Allows inline preview (?inline=1) for Top 10 papers to guests,
+    while offline downloads and non-Top-10 files require student auth.
+    """
     att = get_object_or_404(
         ResourceAttachment.objects.select_related('resource', 'stored_file'),
         pk=attachment_id,
@@ -365,6 +489,11 @@ def download_attachment_view(request, attachment_id):
         raise Http404('Attachment unavailable.')
 
     inline = request.GET.get('inline') == '1' and (att.is_image or att.is_pdf or att.is_text)
+    has_full = user_has_full_perpetuate_access(request)
+    if not has_full:
+        if not (inline and is_resource_in_preview_top_ten(att.resource_id)):
+            return _lure_redirect(request, feature='download')
+
     if not inline:
         ResourceContribution.objects.filter(pk=att.resource_id).update(downloads_count=F('downloads_count') + 1)
 
@@ -388,7 +517,7 @@ def download_attachment_view(request, attachment_id):
 def toggle_like_view(request, resource_id):
     """Upvote/un-upvote a contribution (drives Most-Liked ordering)."""
     if not user_has_full_perpetuate_access(request):
-        return _lure_redirect(request)
+        return _lure_redirect(request, feature='like')
 
     resource = get_object_or_404(ResourceContribution, pk=resource_id)
     if resource.status == 'REMOVED':
@@ -407,9 +536,21 @@ def toggle_like_view(request, resource_id):
 
 
 def study_lists_view(request):
-    """Manage Starred, Read Later, and custom collections."""
-    if not user_has_full_perpetuate_access(request):
-        return _lure_redirect(request, 'Sign in to create study lists, star materials, and curate exam folders.')
+    """Manage Starred, Read Later, and custom collections (renders locked preview for guests)."""
+    has_full = user_has_full_perpetuate_access(request)
+    if not has_full:
+        return render(
+            request,
+            'perpetuate/study_lists.html',
+            {
+                'has_full_access': False,
+                'is_demo_visitor': is_guest_demo(request),
+                'user_lists': [],
+                'active_list': None,
+                'items': [],
+                'create_form': StudyListCreateForm(),
+            },
+        )
 
     user_lists = ensure_default_study_lists(request.user)
     selected_list_id = request.GET.get('list')
@@ -434,6 +575,8 @@ def study_lists_view(request):
         request,
         'perpetuate/study_lists.html',
         {
+            'has_full_access': True,
+            'is_demo_visitor': False,
             'user_lists': user_lists,
             'active_list': active_list,
             'items': items,
@@ -445,7 +588,7 @@ def study_lists_view(request):
 @require_POST
 def create_study_list_view(request):
     if not user_has_full_perpetuate_access(request):
-        return _lure_redirect(request)
+        return _lure_redirect(request, feature='study_lists')
 
     form = StudyListCreateForm(request.POST)
     if form.is_valid():
@@ -463,7 +606,7 @@ def create_study_list_view(request):
 @require_POST
 def delete_study_list_view(request, list_id):
     if not user_has_full_perpetuate_access(request):
-        return _lure_redirect(request)
+        return _lure_redirect(request, feature='study_lists')
 
     study_list = get_object_or_404(StudyList, pk=list_id, owner=request.user)
     if study_list.system_kind != 'CUSTOM':
@@ -479,7 +622,7 @@ def delete_study_list_view(request, list_id):
 def toggle_list_item_view(request, resource_id):
     """Toggle membership in Starred, Read Later, or any custom study list."""
     if not user_has_full_perpetuate_access(request):
-        return _lure_redirect(request)
+        return _lure_redirect(request, feature='study_lists')
 
     resource = get_object_or_404(ResourceContribution, pk=resource_id)
     if resource.status == 'REMOVED':
@@ -525,9 +668,27 @@ def trailblazers_view(request):
 
 
 def propose_alias_view(request):
-    """Students can contribute colloquial aliases (pending admin approval, non-overlapping)."""
-    if not user_has_full_perpetuate_access(request):
-        return _lure_redirect(request, 'Sign in as a student to propose or browse course alias mappings.')
+    """Students can contribute colloquial aliases (opens read-only/locked for guests)."""
+    has_full = user_has_full_perpetuate_access(request)
+    if not has_full:
+        if request.method == 'POST':
+            return _lure_redirect(
+                request,
+                'Sign in as a student to propose course alias mappings.',
+                feature='aliases',
+            )
+        approved_aliases = SubjectAlias.objects.filter(status='APPROVED').select_related('subject').order_by('alias')
+        return render(
+            request,
+            'perpetuate/propose_alias.html',
+            {
+                'form': AliasProposalForm(),
+                'has_full_access': False,
+                'is_demo_visitor': is_guest_demo(request),
+                'approved_aliases': approved_aliases,
+                'my_proposals': [],
+            },
+        )
 
     if request.method == 'POST':
         form = AliasProposalForm(request.POST)
@@ -555,6 +716,8 @@ def propose_alias_view(request):
         'perpetuate/propose_alias.html',
         {
             'form': form,
+            'has_full_access': True,
+            'is_demo_visitor': False,
             'approved_aliases': approved_aliases,
             'my_proposals': my_proposals,
         },
@@ -565,7 +728,7 @@ def propose_alias_view(request):
 def report_resource_view(request, resource_id):
     """Allow students to report illicit, copyright, or miscategorized submissions."""
     if not user_has_full_perpetuate_access(request):
-        return _lure_redirect(request)
+        return _lure_redirect(request, feature='report')
 
     resource = get_object_or_404(ResourceContribution, pk=resource_id)
     if resource.status == 'REMOVED':

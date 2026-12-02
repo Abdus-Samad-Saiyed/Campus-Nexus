@@ -15,7 +15,7 @@
             </div>
 
             {% if pending_aliases %}
-                <div class="d-flex flex-column gap-2.5">
+                <div class="d-flex flex-column gap-3">
                     {% for al in pending_aliases %}
                         <div class="perp-surface-subtle p-3 rounded-3 d-flex justify-content-between align-items-center gap-2">
                             <div>
@@ -25,7 +25,7 @@
                                     {% if al.proposed_by %} &middot; by {{ al.proposed_by.enrollment_number }}{% endif %}
                                 </div>
                             </div>
-                            <div class="d-flex gap-1.5 flex-shrink-0">
+                            <div class="d-flex gap-2 flex-shrink-0">
                                 <form method="post" action="{% url 'perpetuate:moderation_action' %}">
                                     {% csrf_token %}
                                     <input type="hidden" name="action" value="approve_alias">

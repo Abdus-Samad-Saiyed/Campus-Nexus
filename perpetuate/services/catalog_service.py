@@ -29,9 +29,9 @@ from perpetuate.models import (
 
 def user_has_full_perpetuate_access(request_or_user) -> bool:
     """
-    Open read preview (top 10) is public; full search, pagination, downloads,
-    liking, lists, and authoring require a non-GUEST_DEMO authenticated student
-    (verified OR non-verified).
+    Open read preview (top 10 most liked) is viewable by public & GUEST_DEMO;
+    full search, pagination, offline downloads, liking, lists, and authoring
+    require a non-GUEST_DEMO authenticated student (verified OR non-verified).
     """
     user = getattr(request_or_user, 'user', request_or_user)
     if not user or not getattr(user, 'is_authenticated', False):
@@ -41,6 +41,20 @@ def user_has_full_perpetuate_access(request_or_user) -> bool:
     if is_guest_demo(request_or_user):
         return False
     return True
+
+
+def get_preview_top_ten_ids() -> list:
+    """Return ordered PKs of the Top 10 most-liked active/flagged resources for preview mode."""
+    return list(
+        ResourceContribution.objects.filter(status__in=('ACTIVE', 'FLAGGED'))
+        .order_by('-likes_count', '-created_at')
+        .values_list('id', flat=True)[:10]
+    )
+
+
+def is_resource_in_preview_top_ten(resource_id) -> bool:
+    """Return True iff resource_id belongs to the public/guest Top 10 most-liked preview deck."""
+    return resource_id in get_preview_top_ten_ids()
 
 
 def filter_subjects_by_scope(

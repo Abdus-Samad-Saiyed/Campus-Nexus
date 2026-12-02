@@ -3,11 +3,17 @@
 {% block perpetuate_content %}
 <div class="row justify-content-center">
     <div class="col-lg-9">
+        {% if not has_full_access %}
+            {% include 'perpetuate/partials/access_lock_card.html' with lock_title='Uploading Footprints Is Locked' lock_message='Create a student account or sign in with your NIT Srinagar enrollment ID to upload question papers, notes, or Google Drive links.' %}
+        {% endif %}
         <div class="perp-surface p-3 p-md-4 rounded-4">
             <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3 pb-3 border-bottom border-secondary border-opacity-25">
                 <div>
                     <h5 class="fw-bold perp-heading mb-1">
                         <i class="bi bi-cloud-arrow-up-fill perp-accent me-2"></i>Leave a Footprint
+                        {% if not has_full_access %}
+                            <span class="badge perp-lock-badge ms-1"><i class="bi bi-lock-fill me-1"></i>Locked</span>
+                        {% endif %}
                     </h5>
                     <p class="small perp-muted mb-0">
                         Upload multi-page PYQs, notes, ZIPs, PDFs, or TXT (up to {{ max_file_mb }} MB per file, max {{ max_files }} files) — or paste a Google Drive link for massive bundles.
@@ -28,6 +34,7 @@
 
             <form method="post" enctype="multipart/form-data" class="d-flex flex-column gap-3" id="contributeForm">
                 {% csrf_token %}
+                <fieldset {% if not has_full_access %}disabled class="perp-locked-body d-flex flex-column gap-3 border-0 p-0 m-0"{% else %}class="d-flex flex-column gap-3 border-0 p-0 m-0"{% endif %}>
 
                 <div>
                     <label for="{{ form.title.id_for_label }}" class="form-label small fw-semibold perp-heading">
@@ -107,7 +114,7 @@
                            multiple
                            accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.zip"
                            class="form-control perp-input">
-                    <div class="small perp-muted mt-1.5">
+                    <div class="small perp-muted mt-2">
                         Allowed: <code>.png</code>, <code>.jpg</code>, <code>.jpeg</code>, <code>.webp</code>, <code>.pdf</code>, <code>.txt</code>, <code>.zip</code> &bull;
                         Up to <strong>{{ max_file_mb }} MB</strong> per file &bull; Server automatically labels &amp; standardizes filenames and deduplicates identical files via SHA-256.
                     </div>
@@ -146,10 +153,17 @@
 
                 <div class="d-flex flex-column flex-sm-row justify-content-end gap-2 pt-2">
                     <a href="{% url 'perpetuate:archive_index' %}" class="btn btn-dark-custom px-4">Cancel</a>
-                    <button type="submit" class="btn btn-green px-4 fw-semibold">
-                        <i class="bi bi-check2-circle me-1"></i> Publish Footprint
-                    </button>
+                    {% if has_full_access %}
+                        <button type="submit" class="btn btn-green px-4 fw-semibold">
+                            <i class="bi bi-check2-circle me-1"></i> Publish Footprint
+                        </button>
+                    {% else %}
+                        <button type="button" disabled class="btn btn-outline-warning px-4 fw-semibold">
+                            <i class="bi bi-lock-fill me-1"></i> Sign In to Publish
+                        </button>
+                    {% endif %}
                 </div>
+                </fieldset>
             </form>
         </div>
     </div>

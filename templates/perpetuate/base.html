@@ -2,7 +2,7 @@
 
 {% block title %}PERPETUATE — Academic Legacy & PYQ Archive | Campus Nexus{% endblock %}
 
-{% block extra_css %}
+{% block extra_head %}
 <style>
     .perp-surface {
         background: rgba(15, 23, 42, 0.58);
@@ -13,14 +13,83 @@
         border: 1px solid rgba(148, 163, 184, 0.14);
     }
     .perp-card {
-        background: rgba(15, 23, 42, 0.65);
-        border: 1px solid rgba(148, 163, 184, 0.18);
+        position: relative;
+        overflow: hidden;
+        background: linear-gradient(165deg, rgba(18, 28, 48, 0.90) 0%, rgba(10, 17, 32, 0.96) 100%);
+        border: 1.5px solid rgba(148, 163, 184, 0.30);
+        box-shadow: 0 6px 18px rgba(2, 6, 23, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.06);
         transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
     }
+    .perp-card::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+        background: linear-gradient(90deg, #10b981, #38bdf8);
+        opacity: 0.82;
+    }
+    .perp-card--notes::before {
+        background: linear-gradient(90deg, #38bdf8, #818cf8);
+    }
+    .perp-card--reference::before {
+        background: linear-gradient(90deg, #fbbf24, #f97316);
+    }
+    .perp-card--extra::before {
+        background: linear-gradient(90deg, #a855f7, #ec4899);
+    }
     .perp-card:hover {
-        transform: translateY(-2px);
-        border-color: rgba(16, 185, 129, 0.45);
-        box-shadow: 0 12px 26px rgba(2, 6, 23, 0.35);
+        transform: translateY(-3px);
+        border-color: rgba(52, 211, 153, 0.72);
+        box-shadow: 0 14px 30px rgba(2, 6, 23, 0.48), 0 0 0 1px rgba(16, 185, 129, 0.25);
+    }
+    .perp-code-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.2rem 0.55rem;
+        border-radius: 999px;
+        font-family: var(--bs-font-monospace, monospace);
+        font-size: 0.76rem;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        background: rgba(16, 185, 129, 0.14);
+        border: 1px solid rgba(52, 211, 153, 0.42);
+        color: #34d399;
+    }
+    .perp-meta-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.18rem 0.52rem;
+        border-radius: 0.5rem;
+        font-size: 0.75rem;
+        background: rgba(15, 23, 42, 0.75);
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        color: #cbd5e1;
+    }
+    .perp-card-footer {
+        border-top: 1px solid rgba(148, 163, 184, 0.22);
+        padding-top: 0.75rem;
+        margin-top: 0.25rem;
+    }
+    .perp-card:hover .stretched-link-title {
+        color: #34d399 !important;
+    }
+    .perp-lock-card {
+        background: linear-gradient(135deg, rgba(245, 158, 11, 0.13) 0%, rgba(15, 23, 42, 0.86) 65%);
+        border: 1.5px solid rgba(251, 191, 36, 0.45);
+        box-shadow: 0 8px 24px rgba(2, 6, 23, 0.32);
+    }
+    .perp-lock-badge {
+        background: rgba(245, 158, 11, 0.18) !important;
+        border: 1px solid rgba(251, 191, 36, 0.5) !important;
+        color: #fbbf24 !important;
+    }
+    .perp-locked-body {
+        opacity: 0.58;
+        pointer-events: none;
+        user-select: none;
     }
     .perp-input {
         background-color: rgba(2, 6, 23, 0.55) !important;
@@ -63,12 +132,38 @@
     }
     [data-bs-theme="light"] .perp-card {
         background: #ffffff;
-        border-color: #cbd5e1;
-        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+        border: 1.5px solid #cbd5e1;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06), inset 0 1px 0 #ffffff;
     }
     [data-bs-theme="light"] .perp-card:hover {
         border-color: #047857;
-        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1);
+        box-shadow: 0 12px 26px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(4, 120, 87, 0.22);
+    }
+    [data-bs-theme="light"] .perp-code-pill {
+        background: #ecfdf5;
+        border-color: #6ee7b7;
+        color: #047857;
+    }
+    [data-bs-theme="light"] .perp-meta-pill {
+        background: #f8fafc;
+        border-color: #cbd5e1;
+        color: #334155;
+    }
+    [data-bs-theme="light"] .perp-card-footer {
+        border-top-color: #e2e8f0;
+    }
+    [data-bs-theme="light"] .perp-card:hover .stretched-link-title {
+        color: #047857 !important;
+    }
+    [data-bs-theme="light"] .perp-lock-card {
+        background: linear-gradient(135deg, #fffbeb 0%, #ffffff 70%);
+        border: 1.5px solid #d97706;
+        box-shadow: 0 6px 20px rgba(180, 83, 9, 0.10);
+    }
+    [data-bs-theme="light"] .perp-lock-badge {
+        background: #fef3c7 !important;
+        border: 1px solid #d97706 !important;
+        color: #92400e !important;
     }
     [data-bs-theme="light"] .perp-input {
         background-color: #f8fafc !important;

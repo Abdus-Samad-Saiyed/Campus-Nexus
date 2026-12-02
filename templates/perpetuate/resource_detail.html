@@ -1,18 +1,27 @@
 {% extends 'perpetuate/base.html' %}
 
 {% block perpetuate_content %}
-<div class="mb-3">
+<div class="mb-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
     <a href="{% url 'perpetuate:archive_index' %}" class="btn btn-sm btn-dark-custom">
         <i class="bi bi-arrow-left me-1"></i> Back to Archive
     </a>
+    {% if not has_full_access %}
+        <span class="badge perp-lock-badge px-3 py-2">
+            <i class="bi bi-eye-fill me-1"></i>Top-10 Preview Paper · Inline Reading Unlocked
+        </span>
+    {% endif %}
 </div>
+
+{% if not has_full_access %}
+    {% include 'perpetuate/partials/access_lock_card.html' with lock_title='Reading Preview Active — Actions & Downloads Locked' lock_message='You can inspect this Top-10 question paper online right now. Create a student account or sign in to download files offline, upvote, save to Study Lists, or report issues.' %}
+{% endif %}
 
 <div class="row g-4">
     <!-- Main Resource Content & Attachments -->
     <div class="col-lg-8">
         <div class="perp-surface p-3 p-md-4 rounded-4 mb-4">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                <div class="d-flex flex-wrap align-items-center gap-1.5">
+                <div class="d-flex flex-wrap align-items-center gap-2">
                     <span class="badge bg-success-subtle text-success border border-success-subtle">{{ resource.get_contribution_type_display }}</span>
                     {% if resource.exam_type != 'OTHER' %}
                         <span class="badge bg-info-subtle text-info border border-info-subtle">{{ resource.get_exam_type_display }}</span>
@@ -87,12 +96,18 @@
                                 <div class="d-flex gap-2 flex-shrink-0">
                                     {% if att.is_image or att.is_pdf or att.is_text %}
                                         <a href="{% url 'perpetuate:download_attachment' att.id %}?inline=1" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-dark-custom">
-                                            <i class="bi bi-eye me-1"></i> View
+                                            <i class="bi bi-eye me-1"></i> View Inline
                                         </a>
                                     {% endif %}
-                                    <a href="{% url 'perpetuate:download_attachment' att.id %}" class="btn btn-sm btn-green">
-                                        <i class="bi bi-download me-1"></i> Download
-                                    </a>
+                                    {% if has_full_access %}
+                                        <a href="{% url 'perpetuate:download_attachment' att.id %}" class="btn btn-sm btn-green">
+                                            <i class="bi bi-download me-1"></i> Download
+                                        </a>
+                                    {% else %}
+                                        <a href="{% url 'perpetuate:unlock_access' %}?feature=download&next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-warning">
+                                            <i class="bi bi-lock-fill me-1"></i> Download
+                                        </a>
+                                    {% endif %}
                                 </div>
                             </div>
 
@@ -131,44 +146,70 @@
                 Uploaded {{ resource.created_at|date:"d M Y" }} &middot; {{ resource.downloads_count }} download{{ resource.downloads_count|pluralize }}
             </div>
 
-            <div class="d-flex align-items-center gap-2">
-                {% include 'perpetuate/partials/like_button.html' with resource_id=resource.id likes_count=resource.likes_count is_liked=is_liked %}
-                <form method="post" action="{% url 'perpetuate:toggle_list_item' resource.id %}" class="d-inline">
-                    {% csrf_token %}
-                    <input type="hidden" name="system_kind" value="READ_LATER">
-                    <button type="submit" class="btn btn-sm btn-dark-custom">
-                        <i class="bi bi-clock-history me-1"></i> Read Later
-                    </button>
-                </form>
-            </div>
+            {% if has_full_access %}
+                <div class="d-flex align-items-center gap-2">
+                    {% include 'perpetuate/partials/like_button.html' with resource_id=resource.id likes_count=resource.likes_count is_liked=is_liked %}
+                    <form method="post" action="{% url 'perpetuate:toggle_list_item' resource.id %}" class="d-inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="system_kind" value="READ_LATER">
+                        <button type="submit" class="btn btn-sm btn-dark-custom">
+                            <i class="bi bi-clock-history me-1"></i> Read Later
+                        </button>
+                    </form>
+                </div>
+            {% else %}
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <a href="{% url 'perpetuate:unlock_access' %}?feature=like&next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-dark-custom d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-lock-fill text-warning"></i>
+                        <i class="bi bi-heart-fill text-danger"></i>
+                        <span>{{ resource.likes_count }}</span>
+                    </a>
+                    <a href="{% url 'perpetuate:unlock_access' %}?feature=study_lists&next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-dark-custom">
+                        <i class="bi bi-lock-fill text-warning me-1"></i> Read Later
+                    </a>
+                </div>
+            {% endif %}
         </div>
 
         <!-- Study Lists Card -->
         <div class="perp-surface p-3 rounded-4">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <h6 class="fw-bold perp-heading mb-0 small text-uppercase">Save to Study Lists</h6>
-                <a href="{% url 'perpetuate:study_lists' %}" class="small text-decoration-none perp-accent">Manage</a>
+                {% if has_full_access %}
+                    <a href="{% url 'perpetuate:study_lists' %}" class="small text-decoration-none perp-accent">Manage</a>
+                {% else %}
+                    <span class="badge perp-lock-badge"><i class="bi bi-lock-fill me-1"></i>Locked</span>
+                {% endif %}
             </div>
-            <div class="d-flex flex-column gap-1.5">
-                {% for lst in user_lists %}
-                    <form method="post" action="{% url 'perpetuate:toggle_list_item' resource.id %}">
-                        {% csrf_token %}
-                        <input type="hidden" name="list_id" value="{{ lst.id }}">
-                        <button type="submit"
-                                class="btn btn-sm w-100 text-start d-flex justify-content-between align-items-center {% if lst.id in saved_list_ids %}btn-green{% else %}btn-dark-custom{% endif %}">
-                            <span>
-                                <i class="bi {% if lst.system_kind == 'STARRED' %}bi-star-fill{% elif lst.system_kind == 'READ_LATER' %}bi-bookmark-fill{% else %}bi-folder-fill{% endif %} me-1.5"></i>
-                                {{ lst.name }}
-                            </span>
-                            {% if lst.id in saved_list_ids %}
-                                <i class="bi bi-check2"></i>
-                            {% else %}
-                                <i class="bi bi-plus"></i>
-                            {% endif %}
-                        </button>
-                    </form>
-                {% endfor %}
-            </div>
+            {% if has_full_access %}
+                <div class="d-flex flex-column gap-2">
+                    {% for lst in user_lists %}
+                        <form method="post" action="{% url 'perpetuate:toggle_list_item' resource.id %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="list_id" value="{{ lst.id }}">
+                            <button type="submit"
+                                    class="btn btn-sm w-100 text-start d-flex justify-content-between align-items-center {% if lst.id in saved_list_ids %}btn-green{% else %}btn-dark-custom{% endif %}">
+                                <span>
+                                    <i class="bi {% if lst.system_kind == 'STARRED' %}bi-star-fill{% elif lst.system_kind == 'READ_LATER' %}bi-bookmark-fill{% else %}bi-folder-fill{% endif %} me-2"></i>
+                                    {{ lst.name }}
+                                </span>
+                                {% if lst.id in saved_list_ids %}
+                                    <i class="bi bi-check2"></i>
+                                {% else %}
+                                    <i class="bi bi-plus"></i>
+                                {% endif %}
+                            </button>
+                        </form>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="small perp-muted mb-3">
+                    Sign in with a student account to star this paper or save it to custom exam folders.
+                </p>
+                <a href="{% url 'perpetuate:unlock_access' %}?feature=study_lists&next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-warning w-100">
+                    <i class="bi bi-lock-fill me-1"></i>Sign In to Save to Lists
+                </a>
+            {% endif %}
         </div>
 
         <!-- Staff Misc Quick Re-categorization Card -->
@@ -191,15 +232,27 @@
 
         <!-- Report Illicit / Miscategorized Content -->
         <div class="perp-surface p-3 rounded-4">
-            <h6 class="fw-bold text-danger small text-uppercase mb-2">
-                <i class="bi bi-flag-fill me-1"></i>Report Submission
-            </h6>
-            <form method="post" action="{% url 'perpetuate:report_resource' resource.id %}" class="d-flex flex-column gap-2">
-                {% csrf_token %}
-                {{ report_form.reason }}
-                {{ report_form.details }}
-                <button type="submit" class="btn btn-sm btn-outline-danger">Submit Report</button>
-            </form>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold text-danger small text-uppercase mb-0">
+                    <i class="bi bi-flag-fill me-1"></i>Report Submission
+                </h6>
+                {% if not has_full_access %}
+                    <span class="badge perp-lock-badge"><i class="bi bi-lock-fill me-1"></i>Locked</span>
+                {% endif %}
+            </div>
+            {% if has_full_access %}
+                <form method="post" action="{% url 'perpetuate:report_resource' resource.id %}" class="d-flex flex-column gap-2">
+                    {% csrf_token %}
+                    {{ report_form.reason }}
+                    {{ report_form.details }}
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Submit Report</button>
+                </form>
+            {% else %}
+                <p class="small perp-muted mb-3">Only signed-in NIT Srinagar students can submit moderation reports.</p>
+                <a href="{% url 'perpetuate:unlock_access' %}?feature=report&next={{ request.get_full_path|urlencode }}" class="btn btn-sm btn-outline-warning w-100">
+                    <i class="bi bi-lock-fill me-1"></i>Sign In to Report
+                </a>
+            {% endif %}
         </div>
     </div>
 </div>

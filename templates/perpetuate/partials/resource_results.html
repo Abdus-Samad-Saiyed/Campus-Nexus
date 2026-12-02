@@ -6,7 +6,7 @@
                 {% if selected_sort == 'newest' %}Newest First{% elif selected_sort == 'most_downloaded' %}Most Downloaded{% else %}Most Liked{% endif %}
             </strong>)
         {% else %}
-            Showing <strong class="perp-heading">Top 10</strong> most-liked preview footprints
+            Showing <strong class="perp-heading">Top 10</strong> most-liked preview footprints &mdash; click any paper to read inline
         {% endif %}
     </div>
     {% if has_full_access %}
@@ -20,12 +20,12 @@
 <div class="row g-3">
     {% for r in resources %}
     <div class="col-12 col-md-6">
-        <div class="perp-card rounded-4 p-3 h-100 d-flex flex-column justify-content-between">
+        <div class="perp-card perp-card--{{ r.contribution_type|lower }} rounded-4 p-3 p-md-4 h-100 d-flex flex-column justify-content-between">
             <div>
-                <!-- Top Metadata Badges -->
+                <!-- Top Metadata Badges & Course Code Pill -->
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                     <div class="d-flex flex-wrap align-items-center gap-1">
-                        <span class="badge bg-success-subtle text-success border border-success-subtle">{{ r.get_contribution_type_display|truncatewords:1 }}</span>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">{% if r.contribution_type == 'PYQ' %}PYQ{% else %}{{ r.get_contribution_type_display }}{% endif %}</span>
                         {% if r.exam_type != 'OTHER' %}
                             <span class="badge bg-info-subtle text-info border border-info-subtle">{{ r.get_exam_type_display }}</span>
                         {% endif %}
@@ -40,49 +40,55 @@
                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Flagged</span>
                         {% endif %}
                     </div>
-                    <span class="small fw-semibold perp-accent">{{ r.subject.code }}</span>
+                    <span class="perp-code-pill">{{ r.subject.code }}</span>
                 </div>
 
                 <!-- Title & Canonical Subject -->
-                <h6 class="fw-bold mb-1 perp-heading">
-                    {% if has_full_access %}
-                        <a href="{% url 'perpetuate:resource_detail' r.id %}" class="text-decoration-none perp-heading stretched-link-title">
-                            {{ r.title }}
-                        </a>
-                    {% else %}
+                <h6 class="fw-bold mb-1 perp-heading" style="line-height: 1.38;">
+                    <a href="{% url 'perpetuate:resource_detail' r.id %}" class="text-decoration-none perp-heading stretched-link-title">
                         {{ r.title }}
-                    {% endif %}
+                    </a>
                 </h6>
                 <div class="small perp-muted mb-2">
-                    <i class="bi bi-book me-1"></i>{{ r.subject.title }}
-                    {% if r.academic_year_label %}&middot; {{ r.academic_year_label }}{% endif %}
+                    <i class="bi bi-book me-1 perp-accent"></i>{{ r.subject.title }}
                 </div>
 
-                <!-- Attachments / GDrive Preview Pills -->
-                <div class="d-flex flex-wrap align-items-center gap-2 small perp-muted mb-3">
+                <!-- Structured Meta Pills (Files, Session, Drive, Downloads) -->
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
                     {% with att_count=r.attachments.count %}
                         {% if att_count %}
-                            <span><i class="bi bi-paperclip me-1 perp-accent"></i>{{ att_count }} file{{ att_count|pluralize }}</span>
+                            <span class="perp-meta-pill">
+                                <i class="bi bi-paperclip perp-accent"></i>{{ att_count }} file{{ att_count|pluralize }}
+                            </span>
                         {% endif %}
                     {% endwith %}
-                    {% if r.external_gdrive_url %}
-                        <span class="perp-accent-cyan"><i class="bi bi-google me-1"></i>Drive Bundle</span>
+                    {% if r.academic_year_label %}
+                        <span class="perp-meta-pill">
+                            <i class="bi bi-calendar3 perp-accent-cyan"></i>{{ r.academic_year_label }}
+                        </span>
                     {% endif %}
-                    <span><i class="bi bi-download me-1"></i>{{ r.downloads_count }}</span>
+                    {% if r.external_gdrive_url %}
+                        <span class="perp-meta-pill perp-accent-cyan">
+                            <i class="bi bi-google"></i>Drive Bundle
+                        </span>
+                    {% endif %}
+                    <span class="perp-meta-pill">
+                        <i class="bi bi-download"></i>{{ r.downloads_count }}
+                    </span>
                 </div>
             </div>
 
             <!-- Footer Attribution + Action Controls -->
-            <div class="pt-2 border-top border-secondary border-opacity-25 d-flex align-items-center justify-content-between gap-2">
-                <div class="small perp-muted text-truncate" style="max-width: 58%;">
+            <div class="perp-card-footer d-flex align-items-center justify-content-between gap-2">
+                <div class="small perp-muted text-truncate" style="max-width: 56%;" title="{{ r.public_contributor_label }}">
                     {% if r.is_anonymous %}
                         <i class="bi bi-incognito me-1"></i>{{ r.public_contributor_label }}
                     {% else %}
-                        <i class="bi bi-person-badge me-1"></i>{{ r.public_contributor_label }}
+                        <i class="bi bi-person-badge me-1 perp-accent"></i>{{ r.public_contributor_label }}
                     {% endif %}
                 </div>
 
-                <div class="d-flex align-items-center gap-1.5 flex-shrink-0">
+                <div class="d-flex align-items-center gap-2 flex-shrink-0">
                     {% if has_full_access %}
                         <div id="like-wrap-{{ r.id }}">
                             {% if r.id in liked_ids %}
@@ -99,15 +105,19 @@
                                 <i class="bi {% if r.id in starred_ids %}bi-star-fill text-warning{% else %}bi-star{% endif %}"></i>
                             </button>
                         </form>
-                        <a href="{% url 'perpetuate:resource_detail' r.id %}" class="btn btn-sm btn-green px-2.5 py-1">
+                        <a href="{% url 'perpetuate:resource_detail' r.id %}" class="btn btn-sm btn-green px-3 py-1 fw-semibold">
                             Open
                         </a>
                     {% else %}
-                        <span class="badge bg-success-subtle text-success border border-success-subtle">
-                            <i class="bi bi-heart-fill me-1"></i>{{ r.likes_count }}
-                        </span>
-                        <a href="{% url 'login' %}?next={% url 'perpetuate:resource_detail' r.id %}" class="btn btn-sm btn-dark-custom px-2.5 py-1">
-                            <i class="bi bi-lock-fill me-1"></i>View
+                        <a href="{% url 'perpetuate:unlock_access' %}?feature=like&next={% url 'perpetuate:resource_detail' r.id %}"
+                           class="btn btn-sm btn-dark-custom px-2 py-1 d-inline-flex align-items-center gap-1"
+                           title="Sign in to upvote">
+                            <i class="bi bi-lock-fill text-warning" style="font-size: 0.72rem;"></i>
+                            <i class="bi bi-heart-fill text-danger"></i>
+                            <span>{{ r.likes_count }}</span>
+                        </a>
+                        <a href="{% url 'perpetuate:resource_detail' r.id %}" class="btn btn-sm btn-green px-3 py-1 fw-semibold">
+                            <i class="bi bi-eye me-1"></i>View
                         </a>
                     {% endif %}
                 </div>
@@ -119,19 +129,22 @@
 
 {% if not has_full_access %}
     <!-- Conversion Wall Footer after Top 10 -->
-    <div class="perp-surface p-4 rounded-4 mt-4 text-center">
+    <div class="perp-lock-card p-4 rounded-4 mt-4 text-center">
+        <span class="badge perp-lock-badge mb-2">
+            <i class="bi bi-lock-fill me-1"></i> {{ total_active_count }} Total Footprints in Archive
+        </span>
         <h6 class="fw-bold perp-heading mb-1">
             Want to browse all {{ total_active_count }} resources, Electives &amp; search by alias?
         </h6>
         <p class="small perp-muted mb-3">
-            Students sign in for free to access unlimited search, downloads, study lists, and Trailblazer rankings.
+            Students sign in for free to access unlimited search, offline downloads, study lists, upvotes, and Trailblazer rankings.
         </p>
         <div class="d-flex justify-content-center gap-2 flex-wrap">
-            <a href="{% url 'login' %}?next={{ request.path|urlencode }}" class="btn btn-green px-4">
-                Sign In Now
+            <a href="{% url 'apply_account' %}" class="btn btn-green px-4 fw-semibold">
+                <i class="bi bi-person-plus-fill me-1"></i>Create Student Account
             </a>
-            <a href="{% url 'apply_account' %}" class="btn btn-dark-custom px-4">
-                Create Student Account
+            <a href="{% url 'perpetuate:unlock_signin' %}?next={{ request.path|urlencode }}" class="btn btn-dark-custom px-4">
+                <i class="bi bi-box-arrow-in-right me-1"></i>Sign In with Student ID
             </a>
         </div>
     </div>

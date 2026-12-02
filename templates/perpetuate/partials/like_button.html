@@ -6,7 +6,7 @@
       class="d-inline">
     {% csrf_token %}
     <button type="submit"
-            class="btn btn-sm {% if is_liked %}btn-green{% else %}btn-dark-custom{% endif %} px-2.5 py-1 d-inline-flex align-items-center gap-1"
+            class="btn btn-sm {% if is_liked %}btn-green{% else %}btn-dark-custom{% endif %} px-3 py-1 d-inline-flex align-items-center gap-1"
             title="Upvote this resource">
         <i class="bi bi-heart{% if is_liked %}-fill{% endif %}"></i>
         <span>{{ likes_count }}</span>

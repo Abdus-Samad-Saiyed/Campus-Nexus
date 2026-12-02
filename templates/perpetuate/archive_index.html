@@ -13,11 +13,11 @@
                 Explore NIT Srinagar's Most-Liked Study Vault
             </h5>
             <p class="perp-muted small mb-0">
-                Showing the top 10 of <strong>{{ total_active_count }}</strong> archived footprints across <strong>{{ total_subjects_count }}</strong> subjects.
+                Showing and unlocking inline reading for the top 10 of <strong>{{ total_active_count }}</strong> archived footprints across <strong>{{ total_subjects_count }}</strong> subjects.
                 {% if is_demo_visitor %}
-                    Guest Demo mode shows only the preview deck — sign up or sign in as an NIT Srinagar student to unlock search, all semesters &amp; electives, downloads, study lists, and contributing.
+                    Guest Demo mode lets you read these top 10 papers online — sign up or sign in as an NIT Srinagar student to unlock search, all semesters &amp; electives, offline downloads, study lists, and contributing.
                 {% else %}
-                    Sign in or register as a student to unlock full search, branch/semester filters, file downloads, study lists, and contributions.
+                    Sign in or register as a student to unlock full search, branch/semester filters, offline downloads, study lists, and contributions.
                 {% endif %}
             </p>
             {% if attempted_unlock %}
@@ -27,22 +27,22 @@
             {% endif %}
         </div>
         <div class="d-flex flex-wrap gap-2 flex-shrink-0">
-            <a href="{% url 'login' %}?next={{ request.path|urlencode }}" class="btn btn-green fw-semibold px-3">
-                <i class="bi bi-box-arrow-in-right me-1"></i> Sign In to Unlock
-            </a>
-            <a href="{% url 'apply_account' %}" class="btn btn-dark-custom px-3">
+            <a href="{% url 'apply_account' %}" class="btn btn-green fw-semibold px-3">
                 <i class="bi bi-person-plus-fill me-1"></i> Register Student ID
+            </a>
+            <a href="{% url 'perpetuate:unlock_signin' %}?next={{ request.path|urlencode }}" class="btn btn-dark-custom px-3">
+                <i class="bi bi-box-arrow-in-right me-1"></i> Sign In to Unlock
             </a>
         </div>
     </div>
 
     <!-- Locked Search Lure Strip -->
     <div class="mt-3 pt-3 border-top border-secondary border-opacity-25">
-        <a href="{% url 'login' %}?next={{ request.path|urlencode }}" class="text-decoration-none d-block">
+        <a href="{% url 'perpetuate:unlock_access' %}?feature=search&next={{ request.path|urlencode }}" class="text-decoration-none d-block">
             <div class="input-group">
                 <span class="input-group-text perp-input"><i class="bi bi-lock-fill text-warning"></i></span>
                 <input type="text" class="form-control perp-input" readonly value="Search by DAA, DBMS, TOC, CST306, Applied Statistics... (Sign in to unlock)" aria-label="Search locked preview">
-                <span class="btn btn-dark-custom">Unlock Search</span>
+                <span class="btn btn-dark-custom"><i class="bi bi-lock-fill me-1 text-warning"></i>Unlock Search</span>
             </div>
         </a>
     </div>
@@ -65,7 +65,7 @@
           hx-target="#resourceResultsContainer"
           hx-trigger="submit, keyup changed delay:350ms from:#mobileSearchInput"
           hx-push-url="true"
-          class="perp-surface p-2.5 rounded-3">
+          class="perp-surface p-3 rounded-3">
         <div class="input-group input-group-sm mb-2">
             <span class="input-group-text perp-input"><i class="bi bi-search perp-accent"></i></span>
             <input type="text" id="mobileSearchInput" name="q" value="{{ search_query }}"
@@ -75,7 +75,7 @@
             </button>
         </div>
         <!-- Mobile Horizontal Quick Chips -->
-        <div class="d-flex gap-1.5 overflow-x-auto perp-scroller pb-0.5">
+        <div class="d-flex gap-2 overflow-x-auto perp-scroller pb-1">
             <a href="{% url 'perpetuate:archive_index' %}" class="btn btn-sm rounded-pill perp-chip {% if not selected_mode and not selected_type and not selected_exam %}active{% endif %}">All</a>
             <a href="?type=PYQ" class="btn btn-sm rounded-pill perp-chip {% if selected_type == 'PYQ' %}active{% endif %}">PYQs</a>
             <a href="?exam=MIDSEM" class="btn btn-sm rounded-pill perp-chip {% if selected_exam == 'MIDSEM' %}active{% endif %}">MidSem</a>

@@ -1,0 +1,55 @@
+{% extends 'perpetuate/base.html' %}
+
+{% block perpetuate_content %}
+<div class="row justify-content-center py-2 py-md-4">
+    <div class="col-lg-8">
+        <div class="perp-lock-card rounded-4 p-4 p-md-5 text-center">
+            <div class="d-inline-flex align-items-center justify-content-center rounded-circle perp-lock-badge mb-3"
+                 style="width: 68px; height: 68px; font-size: 1.85rem;">
+                <i class="bi bi-lock-fill"></i>
+            </div>
+
+            <div class="mb-2">
+                <span class="badge perp-lock-badge px-3 py-2">
+                    <i class="bi {{ feature_icon }} me-1"></i> Student Sign-In Required
+                </span>
+            </div>
+
+            <h3 class="fw-bold perp-heading mb-2">{{ feature_title }}</h3>
+            <p class="perp-muted mx-auto mb-4" style="max-width: 560px;">
+                {{ feature_desc }}
+                {% if is_demo_visitor %}
+                    <br><span class="d-inline-block mt-2">You are currently browsing in <strong>Guest Demo Mode</strong>, which lets you preview &amp; read the Top 10 most-liked question papers inline.</span>
+                {% endif %}
+            </p>
+
+            <div class="d-flex flex-wrap justify-content-center gap-2 mb-4">
+                <a href="{% url 'apply_account' %}" class="btn btn-green fw-semibold px-4 py-2">
+                    <i class="bi bi-person-plus-fill me-2"></i>Create Student Account
+                </a>
+                <a href="{{ signin_url }}" class="btn btn-dark-custom fw-semibold px-4 py-2">
+                    <i class="bi bi-box-arrow-in-right me-2"></i>Sign In with Student ID
+                </a>
+            </div>
+
+            <div class="perp-surface-subtle rounded-3 p-3 text-start mx-auto mb-4" style="max-width: 560px;">
+                <div class="small fw-semibold perp-heading mb-2">
+                    <i class="bi bi-check2-circle perp-accent me-1"></i>What unlocks immediately when you sign up or sign in:
+                </div>
+                <div class="row g-2 small perp-muted">
+                    <div class="col-sm-6"><i class="bi bi-journals perp-accent me-1"></i>All {{ total_active_count }} archived footprints across {{ total_subjects_count }} subjects</div>
+                    <div class="col-sm-6"><i class="bi bi-search perp-accent me-1"></i>Branch, semester &amp; alias search</div>
+                    <div class="col-sm-6"><i class="bi bi-download perp-accent me-1"></i>Offline PDF/image/ZIP downloads</div>
+                    <div class="col-sm-6"><i class="bi bi-cloud-arrow-up-fill perp-accent me-1"></i>Uploads, likes &amp; personal study lists</div>
+                </div>
+            </div>
+
+            <div>
+                <a href="{% url 'perpetuate:archive_index' %}" class="btn btn-sm btn-outline-secondary px-3">
+                    <i class="bi bi-arrow-left me-1"></i>Back to Top 10 Preview Papers
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
