@@ -776,6 +776,7 @@ class PlatformFeedback(models.Model):
                 'name': os.path.basename(self.attachment.name),
                 'is_image': self.is_image_attachment,
                 'is_pdf': self.is_pdf_attachment,
+                'exists': _storage_file_exists(self.attachment),
             })
         for att in self.attachments.all():
             if att.file and att.file.name and att.file.name not in seen_names:
@@ -787,11 +788,22 @@ class PlatformFeedback(models.Model):
                     'name': att.display_name,
                     'is_image': att.is_image,
                     'is_pdf': att.is_pdf,
+                    'exists': _storage_file_exists(att.file),
                 })
         return items
 
     def __str__(self) -> str:
         return f"[{self.get_feedback_type_display()}] {self.title}"
+
+
+def _storage_file_exists(field_file) -> bool:
+    """Return True if a FieldFile's underlying asset exists in configured storage."""
+    if not field_file or not getattr(field_file, 'name', None):
+        return False
+    try:
+        return bool(field_file.storage.exists(field_file.name))
+    except Exception:
+        return False
 
 
 def _is_image_filename(filename: str) -> bool:

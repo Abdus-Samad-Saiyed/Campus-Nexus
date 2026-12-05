@@ -350,3 +350,54 @@ class SafetyGovernanceAndMediaTests(TestCase):
                 self.assertIn("at most 5", err)
         finally:
             shutil.rmtree(tmp_media, ignore_errors=True)
+
+    def test_feedback_missing_attachment_file_does_not_emit_broken_img_tags(self):
+        tmp_media = tempfile.mkdtemp()
+        try:
+            with override_settings(MEDIA_ROOT=tmp_media):
+                fb = PlatformFeedback.objects.create(
+                    user=self.student_a,
+                    reported_by=self.student_a,
+                    feedback_type="BUG",
+                    module_category="COORDINATE",
+                    title="Report with missing disk attachment",
+                    description="Verifying graceful fallback when media file is absent.",
+                    is_private=False,
+                    attachment="feedback_attachments/2026/11/missing_legacy.png",
+                )
+                FeedbackAttachment.objects.create(
+                    feedback=fb,
+                    file="feedback_attachments/2026/11/missing_multi.png",
+                    original_name="missing_multi.png",
+                )
+                present = self._make_png("present.png", color="green")
+                present_att = FeedbackAttachment.objects.create(
+                    feedback=fb,
+                    file=present,
+                    original_name="present.png",
+                )
+
+                atts = fb.all_attachments
+                self.assertEqual(len(atts), 3)
+                by_name = {a["name"]: a for a in atts}
+                self.assertFalse(by_name["missing_legacy.png"]["exists"])
+                self.assertFalse(by_name["missing_multi.png"]["exists"])
+                self.assertTrue(by_name["present.png"]["exists"])
+
+                self.client.force_login(self.student_a)
+                tracker_res = self.client.get(reverse("feedback"))
+                self.assertEqual(tracker_res.status_code, 200)
+                html = tracker_res.content.decode("utf-8")
+                self.assertNotIn("missing_legacy.png\"", html)
+                self.assertNotIn("missing_multi.png\"", html)
+                self.assertIn("File unavailable on server", html)
+                self.assertIn(f'src="{present_att.file.url}"', html)
+                self.assertIn('loading="lazy"', html)
+
+                edit_res = self.client.get(reverse("edit_feedback", args=[fb.id]))
+                self.assertEqual(edit_res.status_code, 200)
+                edit_html = edit_res.content.decode("utf-8")
+                self.assertIn("Missing on server", edit_html)
+                self.assertIn(f'href="{present_att.file.url}"', edit_html)
+        finally:
+            shutil.rmtree(tmp_media, ignore_errors=True)

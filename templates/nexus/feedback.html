@@ -462,15 +462,28 @@
                                 <div class="mb-3 d-flex flex-wrap gap-2">
                                     {% for att in atts %}
                                         <div class="p-2.5 rounded bg-dark border border-secondary border-opacity-25 d-flex align-items-center gap-3">
-                                            {% if att.is_image %}
+                                            {% if not att.exists %}
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <i class="bi bi-file-earmark-x fs-3 text-secondary"></i>
+                                                    <div>
+                                                        <div class="small fw-semibold text-white text-truncate" style="max-width: 190px;">{{ att.name|default:"Attachment" }}</div>
+                                                        <span class="badge bg-secondary-subtle text-secondary border border-secondary border-opacity-25 mt-1" style="font-size: 0.72rem;">
+                                                            <i class="bi bi-cloud-slash me-1"></i> File unavailable on server
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            {% elif att.is_image %}
                                                 <a href="{{ att.url }}" target="_blank" rel="noopener" class="d-inline-block rounded overflow-hidden flex-shrink-0" style="max-width: 140px; max-height: 90px;">
-                                                    <img src="{{ att.url }}" alt="{{ att.name|default:'Attachment preview' }}" class="img-fluid rounded" style="object-fit: cover; max-height: 90px;">
+                                                    <img src="{{ att.url }}" alt="{{ att.name|default:'Attachment preview' }}" loading="lazy" decoding="async" class="img-fluid rounded" style="object-fit: cover; max-height: 90px;" onerror="this.closest('a').classList.add('d-none'); const fb=this.closest('.d-flex').querySelector('.attachment-fallback-badge'); if(fb) fb.classList.remove('d-none');">
                                                 </a>
                                                 <div>
                                                     <div class="small fw-semibold text-white mb-1 text-truncate" style="max-width: 180px;"><i class="bi bi-image text-info me-1"></i> {{ att.name|default:"Screenshot" }}</div>
                                                     <a href="{{ att.url }}" target="_blank" rel="noopener" class="btn btn-outline-info btn-sm py-0 px-2" style="font-size: 0.75rem;">
                                                         <i class="bi bi-arrows-fullscreen me-1"></i> View Image
                                                     </a>
+                                                    <span class="badge bg-secondary-subtle text-secondary border border-secondary border-opacity-25 d-none attachment-fallback-badge ms-1" style="font-size: 0.72rem;">
+                                                        <i class="bi bi-image-alt me-1"></i> Preview unavailable
+                                                    </span>
                                                 </div>
                                             {% elif att.is_pdf %}
                                                 <div class="d-flex align-items-center gap-2">
