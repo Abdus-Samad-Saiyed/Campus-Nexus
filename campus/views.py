@@ -634,7 +634,7 @@ def log_passkey_telemetry(request: HttpRequest) -> HttpResponse:
         else "anonymous"
     )
 
-    _logging.getLogger("django.request").warning(
+    _logging.getLogger("accounts.notifications").warning(
         "WebAuthn passkey %s failed: user=%s error_name=%s platform=%s msg=%s ua=%s",
         flow,
         actor,

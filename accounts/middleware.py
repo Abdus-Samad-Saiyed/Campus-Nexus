@@ -1,25 +1,24 @@
 """Middleware for single active concurrent session enforcement and request client identity logging."""
 
 import time
+from asgiref.sync import iscoroutinefunction, markcoroutinefunction, sync_to_async
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import logout
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils.deprecation import MiddlewareMixin
 from accounts.two_factor import hash_otp
 
 
-class SingleSessionMiddleware:
+class SingleSessionMiddleware(MiddlewareMixin):
     """Ensure each account can only have one active session at a time.
 
     If the same account logs in from another device or browser, the previous session is terminated.
     """
 
-    def __init__(self, get_response):
-        self.get_response = get_response
-
-    def __call__(self, request):
+    def process_request(self, request):
         if request.user.is_authenticated:
             if getattr(request.user, 'is_deleted', False) or not request.user.is_active:
                 logout(request)
@@ -53,17 +52,16 @@ class SingleSessionMiddleware:
                         request,
                         "You have been logged out because your session on this platform was replaced or revoked."
                     )
-                    from django.urls import reverse
                     redirect_url = reverse('login')
                     next_url = request.get_full_path()
                     if next_url and next_url != '/':
                         redirect_url += f'?next={next_url}'
                     return redirect(redirect_url)
 
-        return self.get_response(request)
+        return None
 
 
-class IdleSessionTimeoutMiddleware:
+class IdleSessionTimeoutMiddleware(MiddlewareMixin):
     """Terminate authenticated sessions after a period of inactivity (sliding window).
 
     Configured via settings.SESSION_IDLE_TIMEOUT (default 1800 seconds = 30 minutes).
@@ -77,10 +75,7 @@ class IdleSessionTimeoutMiddleware:
         '/robots.txt',
     )
 
-    def __init__(self, get_response):
-        self.get_response = get_response
-
-    def __call__(self, request):
+    def process_request(self, request):
         if getattr(request, 'user', None) and request.user.is_authenticated:
             path = request.path_info
             if not any(path.startswith(prefix) for prefix in self.EXEMPT_PREFIXES):
@@ -147,7 +142,7 @@ class IdleSessionTimeoutMiddleware:
                         except Exception:
                             pass
 
-        return self.get_response(request)
+        return None
 
 
 class ClientIdentityLoggingMiddleware:
@@ -155,10 +150,18 @@ class ClientIdentityLoggingMiddleware:
     and record it for ASGI / Daphne console completion logging.
     """
 
+    sync_capable = True
+    async_capable = True
+
     def __init__(self, get_response):
         self.get_response = get_response
+        self.async_mode = iscoroutinefunction(self.get_response)
+        if self.async_mode:
+            markcoroutinefunction(self)
 
     def __call__(self, request):
+        if self.async_mode:
+            return self.__acall__(request)
         initial_user = getattr(request, 'user', None)
         received_at = time.time()
         # Pre-seed user identity before get_response so ASGI wrappers can inspect it immediately
@@ -169,6 +172,21 @@ class ClientIdentityLoggingMiddleware:
             return response
         finally:
             self._record_client_identity(request, getattr(request, 'user', None), received_at, response)
+
+    async def __acall__(self, request):
+        initial_user = getattr(request, 'user', None)
+        received_at = time.time()
+        await sync_to_async(self._record_client_identity, thread_sensitive=True)(
+            request, initial_user, received_at, None
+        )
+        response = None
+        try:
+            response = await self.get_response(request)
+            return response
+        finally:
+            await sync_to_async(self._record_client_identity, thread_sensitive=True)(
+                request, getattr(request, 'user', None), received_at, response
+            )
 
     def _record_client_identity(self, request, initial_user=None, received_at=None, response=None):
         try:

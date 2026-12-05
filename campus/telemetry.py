@@ -202,17 +202,42 @@ def _ensure_flush_worker():
 class TrafficTelemetryMiddleware:
     """Lightweight, thread-safe request telemetry middleware backed by durable storage."""
 
+    sync_capable = True
+    async_capable = True
+
     def __init__(self, get_response):
+        from asgiref.sync import iscoroutinefunction, markcoroutinefunction
         self.get_response = get_response
+        self.async_mode = iscoroutinefunction(self.get_response)
+        if self.async_mode:
+            markcoroutinefunction(self)
         _ensure_flush_worker()
 
     def __call__(self, request):
+        if self.async_mode:
+            return self.__acall__(request)
         path = request.path_info
         if path.startswith('/static/') or path.startswith('/media/') or path == '/favicon.ico':
             return self.get_response(request)
 
         start_time = time.perf_counter()
         response = self.get_response(request)
+        elapsed_ms = (time.perf_counter() - start_time) * 1000.0
+
+        try:
+            _record_in_memory(elapsed_ms)
+        except Exception:
+            pass
+
+        return response
+
+    async def __acall__(self, request):
+        path = request.path_info
+        if path.startswith('/static/') or path.startswith('/media/') or path == '/favicon.ico':
+            return await self.get_response(request)
+
+        start_time = time.perf_counter()
+        response = await self.get_response(request)
         elapsed_ms = (time.perf_counter() - start_time) * 1000.0
 
         try:

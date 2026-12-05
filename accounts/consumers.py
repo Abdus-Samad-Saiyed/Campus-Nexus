@@ -106,22 +106,25 @@ class FriendChatConsumer(AsyncWebsocketConsumer):
                 }))
 
     async def disconnect(self, close_code):
-        if hasattr(self, 'user_group_name') and self.channel_layer:
-            await self.channel_layer.group_discard(self.user_group_name, self.channel_name)
-        if hasattr(self, 'group_name'):
-            if getattr(self, '_presence_incremented', False):
-                count = await self._decr_user_connection(self.user.id)
-                self._presence_incremented = False
-                if count <= 0:
-                    await self.channel_layer.group_send(
-                        self.group_name,
-                        {
-                            'type': 'chat.presence',
-                            'sender': self.user.enrollment_number,
-                            'status': 'offline',
-                        }
-                    )
-            await self.channel_layer.group_discard(self.group_name, self.channel_name)
+        try:
+            if hasattr(self, 'user_group_name') and self.channel_layer:
+                await self.channel_layer.group_discard(self.user_group_name, self.channel_name)
+            if hasattr(self, 'group_name') and self.channel_layer:
+                if getattr(self, '_presence_incremented', False):
+                    count = await self._decr_user_connection(self.user.id)
+                    self._presence_incremented = False
+                    if count <= 0:
+                        await self.channel_layer.group_send(
+                            self.group_name,
+                            {
+                                'type': 'chat.presence',
+                                'sender': self.user.enrollment_number,
+                                'status': 'offline',
+                            }
+                        )
+                await self.channel_layer.group_discard(self.group_name, self.channel_name)
+        except Exception as e:
+            logger.debug("FriendChatConsumer disconnect cleanup error: %s", e)
         try:
             from django.db import close_old_connections
             await database_sync_to_async(close_old_connections)()

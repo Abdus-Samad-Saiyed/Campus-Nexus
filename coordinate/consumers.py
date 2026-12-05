@@ -31,7 +31,7 @@ class RideChatConsumer(AsyncWebsocketConsumer):
         try:
             self.ride_id = int(raw_id)
         except (ValueError, TypeError):
-            await self.close()
+            await self.close(code=4003)
             return
 
         self.group_name = f'ride_{self.ride_id}'
@@ -78,22 +78,25 @@ class RideChatConsumer(AsyncWebsocketConsumer):
         }))
 
     async def disconnect(self, close_code):
-        if getattr(self, '_has_joined_presence', False) and hasattr(self, 'ride_id') and hasattr(self, 'user') and getattr(self.user, 'is_authenticated', False):
-            await self._remove_presence()
+        try:
+            if getattr(self, '_has_joined_presence', False) and hasattr(self, 'ride_id') and hasattr(self, 'user') and getattr(self.user, 'is_authenticated', False):
+                await self._remove_presence()
+                if hasattr(self, 'group_name') and self.channel_layer:
+                    await self.channel_layer.group_send(
+                        self.group_name,
+                        {
+                            'type': 'chat.presence',
+                            'user_id': self.user.id,
+                            'enrollment_number': self.user.enrollment_number,
+                            'status': 'offline',
+                        }
+                    )
+            if hasattr(self, 'user_group_name') and self.channel_layer:
+                await self.channel_layer.group_discard(self.user_group_name, self.channel_name)
             if hasattr(self, 'group_name') and self.channel_layer:
-                await self.channel_layer.group_send(
-                    self.group_name,
-                    {
-                        'type': 'chat.presence',
-                        'user_id': self.user.id,
-                        'enrollment_number': self.user.enrollment_number,
-                        'status': 'offline',
-                    }
-                )
-        if hasattr(self, 'user_group_name') and self.channel_layer:
-            await self.channel_layer.group_discard(self.user_group_name, self.channel_name)
-        if hasattr(self, 'group_name') and self.channel_layer:
-            await self.channel_layer.group_discard(self.group_name, self.channel_name)
+                await self.channel_layer.group_discard(self.group_name, self.channel_name)
+        except Exception as e:
+            logger.debug("RideChatConsumer disconnect cleanup error: %s", e)
 
     async def receive(self, text_data=None, bytes_data=None):
         # CHAT-01: Safely ignore binary frames

@@ -335,6 +335,13 @@ def write_persistent_log(
       * Strictly excludes WebSocket and TCP logs.
       * Suppresses static asset requests, health checks, and noise.
     """
+    try:
+        from django.conf import settings as _dj_settings
+        if getattr(_dj_settings, "TESTING", False):
+            return
+    except Exception:
+        pass
+
     import re as _re
     clean_line = strip_ansi_codes(raw_msg).strip()
     clean_line = _re.sub(r'\s*\[OTP:\s*[^\]]+\]', '', clean_line).strip()

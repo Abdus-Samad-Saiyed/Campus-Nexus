@@ -769,7 +769,9 @@ def create_ride(request):
                     from accounts.demo import ensure_guest_demo_ready, ensure_guest_demo_user
                     ensure_guest_demo_ready()
                     demo_user = ensure_guest_demo_user('guest_demo')
-                    target_creator = demo_user or request.user
+                    if demo_user is None:
+                        raise RuntimeError("GUEST_DEMO user is unavailable in the 'guest_demo' database.")
+                    target_creator = demo_user
                     with transaction.atomic(using='guest_demo'):
                         ride = form.save(commit=False)
                         ride.creator = target_creator

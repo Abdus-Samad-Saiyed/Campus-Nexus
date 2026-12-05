@@ -4,9 +4,39 @@ import logging
 import threading
 from datetime import datetime, timezone as dt_timezone
 
+from asgiref.sync import iscoroutinefunction, markcoroutinefunction, sync_to_async
 from django.conf import settings
+from django.utils.deprecation import MiddlewareMixin
+from whitenoise.middleware import WhiteNoiseMiddleware
 
 logger = logging.getLogger("django.request")
+
+
+class CampusWhiteNoiseMiddleware(WhiteNoiseMiddleware):
+    """Async-capable WhiteNoise wrapper preventing ASGI sync_to_async chain wrapping."""
+
+    sync_capable = True
+    async_capable = True
+
+    def __init__(self, get_response=None, settings=settings):
+        super().__init__(get_response=get_response, settings=settings)
+        self.async_mode = iscoroutinefunction(self.get_response)
+        if self.async_mode:
+            markcoroutinefunction(self)
+
+    def __call__(self, request):
+        if self.async_mode:
+            return self.__acall__(request)
+        return super().__call__(request)
+
+    async def __acall__(self, request):
+        if self.autorefresh:
+            static_file = await sync_to_async(self.find_file, thread_sensitive=False)(request.path_info)
+        else:
+            static_file = self.files.get(request.path_info)
+        if static_file is not None:
+            return await sync_to_async(self.serve, thread_sensitive=False)(static_file, request)
+        return await self.get_response(request)
 
 # Paths that are never interesting for Googlebot tracking
 _SKIP_PREFIXES = (
@@ -24,7 +54,7 @@ _SKIP_PREFIXES = (
 )
 
 
-class GooglebotNotifyMiddleware:
+class GooglebotNotifyMiddleware(MiddlewareMixin):
     """Send a one-time email notification when Googlebot crawls the site.
 
     Rate-limited to one email per 24 hours using Django's cache framework,
@@ -39,13 +69,17 @@ class GooglebotNotifyMiddleware:
     CACHE_KEY = "googlebot_crawl_notified"
     COOLDOWN_SECONDS = 24 * 60 * 60  # 24 h
 
-    def __init__(self, get_response):
-        self.get_response = get_response
-
-    def __call__(self, request):
-        response = self.get_response(request)
+    def process_response(self, request, response):
         if request.method == "GET":
             self._maybe_notify(request)
+        return response
+
+    async def __acall__(self, request):
+        response = await self.get_response(request)
+        if request.method == "GET":
+            ua = request.META.get("HTTP_USER_AGENT", "")
+            if any(bot in ua for bot in ("Googlebot", "APIs-Google", "Google-InspectionTool", "bingbot", "BingPreview")):
+                await sync_to_async(self._maybe_notify, thread_sensitive=True)(request)
         return response
 
     def _maybe_notify(self, request):

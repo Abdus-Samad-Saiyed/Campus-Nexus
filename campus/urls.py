@@ -116,8 +116,9 @@ class CustomPasswordChangeView(PasswordChangeView):
         )
         return response
 
-@login_required
 def serve_protected_media(request, path):
+    from django.contrib.auth.views import redirect_to_login
+
     safe_path = os.path.normpath(path).lstrip('/\\')
     if safe_path.startswith('..') or os.path.isabs(safe_path):
         raise Http404("Invalid media path.")
@@ -138,15 +139,18 @@ def serve_protected_media(request, path):
         )
         if matching_feedbacks.filter(is_private=False).exists():
             return FileResponse(open(full_path, 'rb'))
-        if is_guest_demo(request.user):
-            return HttpResponseForbidden("Access to confidential attachments is prohibited in Guest Demo Mode.")
         if not request.user.is_authenticated:
             return HttpResponseForbidden("Authentication required to view confidential attachments.")
+        if is_guest_demo(request.user):
+            return HttpResponseForbidden("Access to confidential attachments is prohibited in Guest Demo Mode.")
         if request.user.is_staff or request.user.is_superuser:
             return FileResponse(open(full_path, 'rb'))
         if matching_feedbacks.filter(Q(user=request.user) | Q(reported_by=request.user)).exists():
             return FileResponse(open(full_path, 'rb'))
         return HttpResponseForbidden("Access to this confidential attachment is restricted.")
+
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
 
     # Keep the synthetic demo account quarantined even from nonexistent paths,
     # while allowing a real account's own photo through a stale demo session.

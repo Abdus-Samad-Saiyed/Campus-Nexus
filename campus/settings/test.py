@@ -17,6 +17,16 @@ from .base import *
 DEBUG = False
 TESTING = True
 
+# Prevent unit tests from polluting production/dev logs/*.log files on disk
+LOGGING = {
+    **LOGGING,
+    'handlers': {
+        **LOGGING['handlers'],
+        'verbose_file': {'class': 'logging.NullHandler'},
+        'error_file': {'class': 'logging.NullHandler'},
+    },
+}
+
 # Deterministic fast session idle timeout for unit tests (1800s)
 SESSION_IDLE_TIMEOUT = 1800
 

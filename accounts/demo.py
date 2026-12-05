@@ -63,7 +63,9 @@ def ensure_guest_demo_user(using: str = 'default'):
             user.set_unusable_password()
             user.save(using=using)
         return user
-    except Exception:
+    except Exception as exc:
+        import logging
+        logging.getLogger('django.request').debug("ensure_guest_demo_user(%s) failed: %s", using, exc)
         return None
 
 

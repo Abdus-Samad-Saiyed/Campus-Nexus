@@ -90,7 +90,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'django.middleware.gzip.GZipMiddleware',
     'accounts.middleware.CampusSecurityMiddleware',
-    'whitenoise.middleware.WhiteNoiseMiddleware',
+    'campus.middleware.CampusWhiteNoiseMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',

@@ -109,11 +109,10 @@ document.addEventListener('DOMContentLoaded', function () {
         };
 
         socket.onclose = function (e) {
-            if (e.code === 4001 || e.code === 4003) {
+            // Stop immediately on explicit auth/termination codes or when rejected before opening
+            if (e.code === 4001 || e.code === 4003 || !hasOpened) {
                 isTerminated = true;
-                if (e.code === 4001 || e.code === 4003) {
-                    disableChatUI('Chat session ended.');
-                }
+                disableChatUI('Chat session ended.');
             }
             if (statusIndicator) {
                 statusIndicator.textContent = isTerminated ? 'Closed' : 'Disconnected';
