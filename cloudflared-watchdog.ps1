@@ -13,6 +13,9 @@ param(
     [switch]$InstallTask,
     [switch]$UninstallTask,
     [switch]$GrantPermissions,
+    [switch]$ConfigurePower,
+    [Alias("KeepAwake")]
+    [switch]$KeepAwakeOnBattery,
     [switch]$Status,
     [switch]$Once
 )
@@ -32,5 +35,7 @@ if (-not (Test-Path $targetScript)) {
     -InstallTask:$InstallTask `
     -UninstallTask:$UninstallTask `
     -GrantPermissions:$GrantPermissions `
+    -ConfigurePower:$ConfigurePower `
+    -KeepAwakeOnBattery:$KeepAwakeOnBattery `
     -Status:$Status `
     -Once:$Once

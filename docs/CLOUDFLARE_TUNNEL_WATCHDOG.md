@@ -21,6 +21,7 @@ The **Cloudflared Watchdog** (`cloudflared-watchdog.ps1`) continuously monitors 
 - **Failure Threshold**: If all connections drop to 0 for **3 consecutive checks** (approximately 45 seconds), it triggers an automated restart (`Restart-Service Cloudflared -Force`).
 - **Flapping Protection**: Enforces a **120-second cooldown** between service restarts to prevent restart loops.
 - **TCP Fallback Inspection**: If the local metrics endpoint is temporarily unreachable, inspects established TCP sockets on remote port `7844` owned by the `cloudflared` process.
+- **Power & Modern Standby Resilience**: Acquires Win32 `PowerRequestSystemRequired` + `PowerRequestExecutionRequired` locks so Windows Desktop Activity Moderator (DAM) does not freeze the watchdog on AC power even when the screen is off, detects AC loss/restoration and sleep gaps to reset recovery cooldowns immediately, and enforces single-instance execution via a global Mutex (`Global\CampusNexus_CloudflaredWatchdog`).
 - **Automated Log Rotation**: Logs all checks, disconnections, and recoveries to `C:\ProgramData\cloudflared\watchdog.log`. If the log exceeds 5MB, older entries are automatically truncated to prevent disk growth.
 
 ---
@@ -48,17 +49,22 @@ Log File Path  : C:\ProgramData\cloudflared\watchdog.log
 Open PowerShell as **Administrator**:
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\cloudflared-watchdog.ps1
+.\cloudflared-watchdog.ps1 -KeepAwakeOnBattery
 ```
-*Note: Keep this window open while testing. If you close the terminal, the watchdog terminates.*
+*Note: Keep this window open while running interactively. Passing `-KeepAwakeOnBattery` (alias `-KeepAwake`) holds `DisplayRequired + SystemRequired + ExecutionRequired` power requests and—when elevated—configures the active power plan so power outages do not drop standby networking or freeze the terminal. If you close the terminal, the power requests are released cleanly.*
 
 ### 3. Run Watchdog as an Autonomous Windows Scheduled Task (Recommended for Production)
-To have the watchdog run permanently in the background without needing an open terminal window, and survive machine reboots:
+To have the watchdog run permanently in the background without needing an open terminal window, survive machine reboots, and recover automatically across power outages / Modern Standby transitions:
 ```powershell
 # Open PowerShell as Administrator
 .\cloudflared-watchdog.ps1 -InstallTask
 ```
-This registers a task named `CloudflaredWatchdog` running under the `SYSTEM` account at system startup with highest privileges.
+This registers a task named `CloudflaredWatchdog` running under the `SYSTEM` account with highest privileges, attaches `AtStartup`, 5-minute heartbeat, and `Kernel-Power` (`105`, `507`) / `Power-Troubleshooter` (`1`) wake triggers, stops any duplicate standalone instances, and configures Windows power settings to keep standby network connectivity enabled and unattended re-sleep disabled.
+
+If the host runs on a laptop and you also want it to stay fully awake on battery during power outages (disabling DC sleep and display-off timeouts):
+```powershell
+.\cloudflared-watchdog.ps1 -InstallTask -KeepAwakeOnBattery
+```
 
 To remove the scheduled task:
 ```powershell
@@ -91,12 +97,14 @@ In any PowerShell terminal:
 Get-Content "C:\ProgramData\cloudflared\watchdog.log" -Wait -Tail 30
 ```
 
-### 6. Via Campus Nexus Launcher (`launch.ps1`)
+### 6. Via Campus Nexus Launcher (`launch.py` / `launch.ps1`)
 Run:
 ```powershell
+.\venv\Scripts\python.exe launch.py
+# or
 .\launch.ps1
 ```
-Select **[W]** from the main menu to view tunnel status, run the watchdog interactively, or manage the background scheduled task.
+Select **[W]** from the main menu to view tunnel status, run the watchdog interactively with KeepAwake enabled (**[R]** automatically passes `-KeepAwakeOnBattery`), or manage the background scheduled task.
 
 ---
 
@@ -109,7 +117,9 @@ Select **[W]** from the main menu to view tunnel status, run the watchdog intera
 | `-RestartCooldownSeconds`| int | `120` | Minimum wait time in seconds between recovery attempts. |
 | `-MetricsTimeoutSeconds` | int | `5` | Timeout for the Prometheus metrics HTTP request. |
 | `-Status` | switch | `false` | Outputs a quick health and status summary and exits immediately. |
-| `-InstallTask` | switch | `false` | Registers and starts the Windows Scheduled Task (runs as SYSTEM). |
-| `-UninstallTask` | switch | `false` | Unregisters the Windows Scheduled Task. |
+| `-InstallTask` | switch | `false` | Registers and starts the Windows Scheduled Task (runs as SYSTEM) with power-event triggers and power policy tuning. |
+| `-UninstallTask` | switch | `false` | Unregisters the Windows Scheduled Task and stops running watchdog instances. |
 | `-GrantPermissions` | switch | `false` | Grants non-administrator users permission to restart Cloudflared without elevation. |
+| `-ConfigurePower` | switch | `false` | Configures the active Windows power plan for Modern Standby resilience (Admin). |
+| `-KeepAwakeOnBattery` | switch | `false` | Alias `-KeepAwake`. In interactive mode, holds `DisplayRequired + SystemRequired + ExecutionRequired` requests (and applies battery keep-awake power settings if elevated); also modifies `-InstallTask` / `-ConfigurePower` to disable DC sleep & display-off timeouts. |
 | `-Once` | switch | `false` | Runs a single monitoring iteration and exits. |

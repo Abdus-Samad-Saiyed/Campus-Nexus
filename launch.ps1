@@ -487,13 +487,13 @@ function Main-Menu {
             "^[wW]$" {
                 & powershell.exe -ExecutionPolicy Bypass -File "cloudflared-watchdog.ps1" -Status
                 Write-Host "Watchdog Controls:" -ForegroundColor Cyan
-                Write-Host "  [R] Run Watchdog in this terminal (interactive monitor)"
+                Write-Host "  [R] Run Watchdog in this terminal (interactive monitor + KeepAwake)"
                 Write-Host "  [I] Install as Windows Startup Task (runs autonomously in background)"
                 Write-Host "  [U] Uninstall Windows Startup Task"
                 Write-Host "  [B] Back to Main Menu"
                 $wdChoice = Read-Host "`nEnter selection [R/I/U/B]"
                 if ($wdChoice -match "^[rR]") {
-                    & powershell.exe -ExecutionPolicy Bypass -File "cloudflared-watchdog.ps1"
+                    & powershell.exe -ExecutionPolicy Bypass -File "cloudflared-watchdog.ps1" -KeepAwakeOnBattery
                 } elseif ($wdChoice -match "^[iI]") {
                     & powershell.exe -ExecutionPolicy Bypass -File "cloudflared-watchdog.ps1" -InstallTask
                     try { $null = [System.Console]::ReadKey($true) } catch { $null = Read-Host }

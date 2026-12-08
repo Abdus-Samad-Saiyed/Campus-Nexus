@@ -481,7 +481,7 @@ def main():
             ps_script = os.path.join(PROJECT_ROOT, "cloudflared-watchdog.ps1")
             subprocess.run(["powershell.exe", "-ExecutionPolicy", "Bypass", "-File", ps_script, "-Status"])
             print("Watchdog Controls:")
-            print("  [R] Run Watchdog in this terminal (interactive monitor)")
+            print("  [R] Run Watchdog in this terminal (interactive monitor + KeepAwake)")
             print("  [I] Install as Windows Startup Task (runs as SYSTEM 24/7)")
             print("  [U] Uninstall Windows Startup Task")
             print("  [B] Back to Main Menu")
@@ -490,7 +490,7 @@ def main():
             except (EOFError, KeyboardInterrupt):
                 sub = "b"
             if sub == "r":
-                subprocess.run(["powershell.exe", "-ExecutionPolicy", "Bypass", "-File", ps_script])
+                subprocess.run(["powershell.exe", "-ExecutionPolicy", "Bypass", "-File", ps_script, "-KeepAwakeOnBattery"])
             elif sub == "i":
                 subprocess.run(["powershell.exe", "-ExecutionPolicy", "Bypass", "-File", ps_script, "-InstallTask"])
                 wait_for_keypress()
