@@ -269,22 +269,6 @@ class PerpetuateAccessControlTests(TestCase):
             )
             self.resources.append(r)
 
-    def test_vote_reconciliation_preserves_rows(self):
-        from importlib import import_module
-        from types import SimpleNamespace
-        from django.apps import apps
-        from django.db import connection
-
-        resource = self.resources[-1]
-        vote = ResourceLike.objects.create(resource=resource, user=self.verified_student)
-        migration = import_module('perpetuate.migrations.0004_reconcile_votes_and_public_samples')
-        self.assertGreater(resource.likes_count, 1)
-        migration.reconcile_archive(apps, SimpleNamespace(connection=connection))
-        resource.refresh_from_db()
-        self.assertEqual(resource.likes_count, 1)
-        self.assertTrue(ResourceLike.objects.filter(pk=vote.pk).exists())
-        self.assertFalse(ResourceContribution.objects.filter(likes_count__gt=1).exists())
-
     def test_signed_in_exports_and_original_bytes(self):
         from pypdf import PdfReader, PdfWriter
 

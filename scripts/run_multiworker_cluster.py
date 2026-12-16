@@ -364,8 +364,6 @@ class MultiWorkerCluster:
 
         # Pre-migrate default and guest_demo databases before worker startup
         for db_alias in ("default", "guest_demo"):
-            if db_alias == "default" and not self.early_launch:
-                continue
             print(f"[MultiWorkerCluster] Running migrations for '{db_alias}' database before worker startup...")
             try:
                 subprocess.run(
@@ -378,10 +376,10 @@ class MultiWorkerCluster:
                         f"--settings={self.settings_module}",
                     ],
                     env=self._get_worker_env(),
-                    check=False,
+                    check=True,
                 )
-            except Exception as e:
-                print(f"[MultiWorkerCluster] Pre-migration notice ({db_alias}): {e}")
+            except subprocess.CalledProcessError as exc:
+                raise SystemExit(f"[MultiWorkerCluster] Migration failed for {db_alias}. Workers were not started.") from exc
 
         # 1. Early port conflict check: prevent starting workers if proxy port is already occupied
         if self._is_port_occupied(self.proxy_port):
