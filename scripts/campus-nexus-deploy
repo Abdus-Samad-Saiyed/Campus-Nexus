@@ -3,10 +3,12 @@ set -euo pipefail
 
 source /etc/campus-nexus/release.env
 requested=${1:-}
+target=${2:-}
 if [[ -n "${SSH_ORIGINAL_COMMAND:-}" ]]; then
-    [[ "$SSH_ORIGINAL_COMMAND" == 'campus-nexus-deploy '* ]]
-    requested="${SSH_ORIGINAL_COMMAND#campus-nexus-deploy }"
+    read -r command_name requested target extra <<< "$SSH_ORIGINAL_COMMAND"
+    [[ "$command_name" == 'campus-nexus-deploy' && -z "${extra:-}" ]]
 fi
+[[ "$target" == staging || "$target" == production ]]
 digest=${requested#"$CAMPUS_RELEASE_REPOSITORY@sha256:"}
 [[ "$requested" == "$CAMPUS_RELEASE_REPOSITORY@sha256:"* && "$digest" =~ ^[0-9a-f]{64}$ ]]
 [[ "$CAMPUS_RELEASE_HEALTH_URL" == https://* ]]
@@ -31,15 +33,21 @@ activate() {
             --max-time 8 "$CAMPUS_RELEASE_HEALTH_URL" | jq -e '.status == "healthy"'
 }
 
-if activate "$requested"; then
+verify_archive() {
+    if [[ "$target" == staging ]]; then
+        "${compose[$]}" exec -T web python manage.py verify_archive_release --health-url "$CAMPUS_RELEASE_HEALTH_URL"
+    fi
+}
+
+if activate "$requested" && verify_archive; then
     printf '%s\n' "$requested" > "$image_state.tmp"
     mv "$image_state.tmp" "$image_state"
 else
     if [[ -n "$previous" && "$previous" != "$requested" ]]; then
-        echo 'Health check failed. Restoring the previous image.' >&2
+        echo 'Release verification failed. Restoring the previous image.' >&2
         activate "$previous"
     else
-        echo 'Health check failed. No previous release image is recorded.' >&2
+        echo 'Release verification failed. No previous release image is recorded.' >&2
     fi
     exit 1
 fi

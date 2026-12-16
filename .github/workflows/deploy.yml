@@ -21,6 +21,7 @@ jobs:
     steps:
       - name: Request deployment and verify public health
         env:
+          DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
           IMAGE: ${{ inputs.image }}
           DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
           DEPLOY_USER: ${{ vars.DEPLOY_USER }}
@@ -34,6 +35,7 @@ jobs:
           [[ "$IMAGE" == "$expected"* && "$digest" =~ ^[0-9a-f]{64}$ ]]
           [[ "$DEPLOY_HOST" =~ ^[a-zA-Z0-9.-]+$ && "$DEPLOY_USER" =~ ^[a-zA-Z0-9_-]+$ ]]
           [[ "$HEALTH_URL" == https://* && -n "$SSH_KEY" && -n "$KNOWN_HOSTS" ]]
+          [[ "$DEPLOY_ENVIRONMENT" == staging || "$DEPLOY_ENVIRONMENT" == production ]]
           umask 077
           ssh_dir=$(mktemp -d)
           trap 'rm -f "$ssh_dir/key" "$ssh_dir/hosts"; rmdir "$ssh_dir"' EXIT
@@ -41,6 +43,6 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > "$ssh_dir/hosts"
           ssh -i "$ssh_dir/key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$ssh_dir/hosts" -o BatchMode=yes -o ConnectTimeout=10 \
-              "$DEPLOY_USER@$DEPLOY_HOST" "campus-nexus-deploy $IMAGE"
+              "$DEPLOY_USER@$DEPLOY_HOST" "campus-nexus-deploy $IMAGE $DEPLOY_ENVIRONMENT"
           curl --silent --show-error --fail --retry 8 --retry-all-errors --max-time 10 "$HEALTH_URL" |
               jq -e '.status == "healthy"'

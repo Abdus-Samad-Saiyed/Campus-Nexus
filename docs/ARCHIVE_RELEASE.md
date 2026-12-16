@@ -12,7 +12,7 @@ Run the sync_bug_issues Django management command periodically. The application 
 
 ## CI and deployment
 
-The release workflow runs CI, publishes a digest-pinned image and deploys to staging. Production promotion uses the same digest. Configure GitHub environments named staging and production, protect production with required reviewers, and set DEPLOY_HOST, DEPLOY_USER and PUBLIC_HEALTH_URL on each environment. Configure DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS as environment secrets. Use the public HTTPS JSON health endpoint.
+The release workflow runs CI, publishes a digest-pinned image and deploys to staging. Production promotion uses the same digest. Staging must contain a public image or PDF sample. Its deploy command verifies stored vote totals and fetches the public derivative, then requires guest denials for all original routes. Configure GitHub environments named staging and production, protect production with required reviewers, and set DEPLOY_HOST, DEPLOY_USER and PUBLIC_HEALTH_URL on each environment. Configure DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS as environment secrets. Use the public HTTPS JSON health endpoint.
 
 The host script targets the Docker Compose deployment on Linux. Install campus-nexus-deploy as an administrator-owned command and restrict the SSH key to that entry point. The forced command reads the SSH command and accepts only digests from the configured image repository. Set CAMPUS_RELEASE_REPOSITORY, CAMPUS_RELEASE_DIRECTORY and CAMPUS_RELEASE_HEALTH_URL in administrator-owned /etc/campus-nexus/release.env. Give the deployment account registry read access and access to its Compose project. Provision PostgreSQL, Redis, and the mounted environment and media separately. Keep staging and production data separate.
 
