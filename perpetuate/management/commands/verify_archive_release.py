@@ -53,7 +53,7 @@ class Command(BaseCommand):
         for path in (original_path, original_path + '?inline=1', sample.stored_file.file.url):
             # Read status and headers only. A regression must not download an original.
             try:
-                with opener.open(Request(origin + path, method='HEAD'), timeout=12) as response:
+                with opener.open(Request(origin + path, headers={'Range': 'bytes=0-0'}), timeout=12) as response:
                     raise CommandError(f'Guest access unexpectedly returned HTTP {response.status} for an original.')
             except HTTPError as exc:
                 with exc:
