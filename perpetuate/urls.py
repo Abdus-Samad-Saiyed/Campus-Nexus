@@ -8,6 +8,8 @@ from perpetuate.views import (
     create_study_list_view,
     delete_study_list_view,
     download_attachment_view,
+    export_resources_view,
+    preview_attachment_view,
     moderation_action_view,
     moderation_dashboard_view,
     propose_alias_view,
@@ -29,6 +31,7 @@ urlpatterns = [
     path('unlock/', unlock_access_view, name='unlock_access'),
     path('unlock/signin/', unlock_signin_view, name='unlock_signin'),
     path('subjects-partial/', subject_options_partial, name='subject_options_partial'),
+    path('export/', export_resources_view, name='export_resources'),
     path('contribute/', contribute_resource_view, name='contribute'),
     path('trailblazers/', trailblazers_view, name='trailblazers'),
     path('lists/', study_lists_view, name='study_lists'),
@@ -41,5 +44,6 @@ urlpatterns = [
     path('resources/<uuid:resource_id>/like/', toggle_like_view, name='toggle_like'),
     path('resources/<uuid:resource_id>/list-toggle/', toggle_list_item_view, name='toggle_list_item'),
     path('resources/<uuid:resource_id>/report/', report_resource_view, name='report_resource'),
+    path('attachments/<int:attachment_id>/preview/', preview_attachment_view, name='preview_attachment'),
     path('attachments/<int:attachment_id>/download/', download_attachment_view, name='download_attachment'),
 ]

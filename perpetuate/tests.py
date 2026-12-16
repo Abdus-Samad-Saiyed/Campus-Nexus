@@ -264,18 +264,85 @@ class PerpetuateAccessControlTests(TestCase):
                 semester=5,
                 contributor=self.verified_student,
                 likes_count=idx * 3,
+                is_public_sample=idx >= 6,
                 external_gdrive_url=f'https://drive.google.com/file/d/sample{idx}/view',
             )
             self.resources.append(r)
 
-    def test_logged_out_and_guest_demo_only_see_top_10_lure(self):
+    def test_vote_reconciliation_preserves_rows(self):
+        from importlib import import_module
+        from types import SimpleNamespace
+        from django.apps import apps
+        from django.db import connection
+
+        resource = self.resources[-1]
+        vote = ResourceLike.objects.create(resource=resource, user=self.verified_student)
+        migration = import_module('perpetuate.migrations.0004_reconcile_votes_and_public_samples')
+        self.assertGreater(resource.likes_count, 1)
+        migration.reconcile_archive(apps, SimpleNamespace(connection=connection))
+        resource.refresh_from_db()
+        self.assertEqual(resource.likes_count, 1)
+        self.assertTrue(ResourceLike.objects.filter(pk=vote.pk).exists())
+        self.assertFalse(ResourceContribution.objects.filter(likes_count__gt=1).exists())
+
+    def test_signed_in_exports_and_original_bytes(self):
+        from pypdf import PdfReader, PdfWriter
+
+        paper = self.resources[-1]
+        with override_settings(MEDIA_ROOT=self.media_dir):
+            upload = _make_png_upload()
+            original = upload.read()
+            upload.seek(0)
+            attach_validated_files_to_resource(resource=paper, validated_files=[(upload, 'png')])
+            attachment = paper.attachments.get()
+            writer = PdfWriter()
+            writer.add_blank_page(400, 500)
+            source_pdf = io.BytesIO()
+            writer.write(source_pdf)
+            pdf_upload = SimpleUploadedFile('paper.pdf', source_pdf.getvalue(), content_type='application/pdf')
+            attach_validated_files_to_resource(resource=paper, validated_files=[(pdf_upload, 'pdf')])
+            pdf_attachment = paper.attachments.exclude(pk=attachment.pk).get()
+            sample = self.client.get(reverse('perpetuate:preview_attachment', args=[pdf_attachment.pk]))
+            self.assertEqual(sample.status_code, 200)
+            with Image.open(io.BytesIO(b''.join(sample.streaming_content))) as rendered:
+                self.assertEqual(rendered.format, 'WEBP')
+                self.assertEqual(rendered.size, (800, 1000))
+
+            endpoint = reverse('perpetuate:export_resources')
+            data = {'resources': [str(paper.pk)], 'format': 'zip'}
+            self.assertEqual(self.client.post(endpoint, data).status_code, 302)
+            self.client.force_login(self.verified_student)
+            response = self.client.post(endpoint, data)
+            try:
+                self.assertEqual(response.status_code, 200)
+                with zipfile.ZipFile(io.BytesIO(b''.join(response.streaming_content))) as archive:
+                    self.assertEqual(archive.read(archive.namelist()[0]), original)
+            finally:
+                if not response.closed:
+                    response.close()
+            data['format'] = 'pdf'
+            response = self.client.post(endpoint, data)
+            try:
+                self.assertEqual(response.status_code, 200)
+                reader = PdfReader(io.BytesIO(b''.join(response.streaming_content)))
+                self.assertEqual(len(reader.pages), 2)
+                self.assertEqual(reader.pages[0].images[0].image.getpixel((0, 0)), (20, 180, 90))
+            finally:
+                if not response.closed:
+                    response.close()
+            data['format'] = 'individual'
+            self.assertContains(self.client.post(endpoint, data), reverse(
+                'perpetuate:download_attachment', args=[attachment.pk],
+            ))
+
+    def test_logged_out_and_guest_demo_only_see_curated_samples(self):
         # Anonymous visitor sees exactly Top 10 sorted by likes_count desc
         resp = self.client.get(reverse('perpetuate:archive_index'))
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(resp.context['has_full_access'])
         self.assertEqual(len(resp.context['resources']), 10)
-        self.assertEqual(resp.context['resources'][0].likes_count, 45)
-        self.assertEqual(resp.context['resources'][-1].likes_count, 18)
+        self.assertEqual(resp.context['resources'][0], self.resources[5])
+        self.assertEqual(resp.context['resources'][-1], self.resources[-1])
 
         # Attempting search/filter query params stays locked on Top 10
         resp_filtered = self.client.get(reverse('perpetuate:archive_index') + '?q=DAA&page=2')
@@ -313,10 +380,15 @@ class PerpetuateAccessControlTests(TestCase):
             self.assertContains(top_detail, 'Student Account Required')
 
             inline_resp = self.client.get(reverse('perpetuate:download_attachment', args=[top_att.id]) + '?inline=1')
-            self.assertEqual(inline_resp.status_code, 200)
-            _ = b''.join(inline_resp.streaming_content)
-            if getattr(inline_resp, 'file_to_stream', None):
-                inline_resp.file_to_stream.close()
+            self.assertEqual(inline_resp.status_code, 302)
+            self.assertNotContains(top_detail, top_paper.external_gdrive_url)
+            preview = self.client.get(reverse('perpetuate:preview_attachment', args=[top_att.id]))
+            self.assertEqual(preview.status_code, 200)
+            self.assertEqual(preview['Content-Type'], 'image/webp')
+            with Image.open(io.BytesIO(b''.join(preview.streaming_content))) as image:
+                self.assertEqual(image.format, 'WEBP')
+            hidden = self.client.get(reverse('perpetuate:preview_attachment', args=[outside_att.id]))
+            self.assertEqual(hidden.status_code, 404)
 
             # Offline download (no inline=1) and outside-Top-10 papers route to dedicated unlock gate
             dl_blocked = self.client.get(reverse('perpetuate:download_attachment', args=[top_att.id]))

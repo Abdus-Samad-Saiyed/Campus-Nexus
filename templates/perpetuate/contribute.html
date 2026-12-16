@@ -36,22 +36,17 @@
                 {% csrf_token %}
                 <fieldset {% if not has_full_access %}disabled class="perp-locked-body d-flex flex-column gap-3 border-0 p-0 m-0"{% else %}class="d-flex flex-column gap-3 border-0 p-0 m-0"{% endif %}>
 
-                <div>
-                    <label for="{{ form.title.id_for_label }}" class="form-label small fw-semibold perp-heading">
-                        Resource Title <span class="text-danger">*</span>
-                    </label>
-                    {{ form.title }}
-                    {% if form.title.errors %}
-                        <div class="text-danger small mt-1">{{ form.title.errors|join:", " }}</div>
-                    {% endif %}
-                </div>
-
+                {% if form.errors %}<div class="alert alert-warning" role="alert">
+                    {% for field in form %}{% for error in field.errors %}<div>{{ field.label }} — {{ error }}</div>{% endfor %}{% endfor %}
+                </div>{% endif %}
+                <section data-step="0" class="d-flex flex-column gap-3">
+                    <h2 class="h6" tabindex="-1">1. Classify the material</h2>
                 <div class="row g-3">
                     <div class="col-md-4">
                         <label for="{{ form.contribution_type.id_for_label }}" class="form-label small fw-semibold perp-heading">Material Type</label>
                         {{ form.contribution_type }}
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-4" id="assessmentWrapper">
                         <label for="{{ form.exam_type.id_for_label }}" class="form-label small fw-semibold perp-heading">Exam / Assessment</label>
                         {{ form.exam_type }}
                     </div>
@@ -103,6 +98,9 @@
                     </div>
                 </div>
 
+                </section>
+                <section data-step="1" class="d-flex flex-column gap-3">
+                    <h2 class="h6" tabindex="-1">2. Add files or a Drive link</h2>
                 <!-- Multi-file Upload Box -->
                 <div class="perp-surface-subtle p-3 rounded-3">
                     <label for="attachmentsInput" class="form-label small fw-semibold perp-heading">
@@ -131,6 +129,20 @@
                     {% endif %}
                 </div>
 
+                </section>
+                <section data-step="2" class="d-flex flex-column gap-3">
+                    <h2 class="h6" tabindex="-1">3. Review and publish</h2>
+                    <p id="submissionReview" class="small perp-muted mb-0"></p>
+                <div>
+                    <label for="{{ form.title.id_for_label }}" class="form-label small fw-semibold perp-heading">
+                        Custom title (optional)
+                    </label>
+                    {{ form.title }}<p class="small perp-muted">Leave blank to generate a title from the subject, type and academic year.</p>
+                    {% if form.title.errors %}
+                        <div class="text-danger small mt-1">{{ form.title.errors|join:", " }}</div>
+                    {% endif %}
+                </div>
+
                 <div>
                     <label for="{{ form.description.id_for_label }}" class="form-label small fw-semibold perp-heading">Notes / Context</label>
                     {{ form.description }}
@@ -151,7 +163,10 @@
                     </div>
                 </div>
 
-                <div class="d-flex flex-column flex-sm-row justify-content-end gap-2 pt-2">
+                </section>
+                <div class="d-flex flex-wrap justify-content-end gap-2 pt-2">
+                    <button hidden type="button" id="submissionBack" class="btn btn-dark-custom">Back</button>
+                    <button hidden type="button" id="submissionNext" class="btn btn-green">Next</button>
                     <a href="{% url 'perpetuate:archive_index' %}" class="btn btn-dark-custom px-4">Cancel</a>
                     {% if has_full_access %}
                         <button type="submit" class="btn btn-green px-4 fw-semibold">
@@ -171,7 +186,52 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('contributeForm');
+    {% if has_full_access %}
+    const steps = Array.from(form.querySelectorAll('[data-step]'));
+    const back = document.getElementById('submissionBack');
+    const next = document.getElementById('submissionNext');
+    const publish = form.querySelector('button[type="submit"]');
+    let step = {% if form.external_gdrive_url.errors or form.non_field_errors %}1{% else %}0{% endif %};
+    function showStep(moveFocus) {
+        steps.forEach((section, index) => section.classList.toggle('d-none', index !== step));
+        back.hidden = step === 0;
+        next.hidden = step === steps.length - 1;
+        publish.classList.toggle('d-none', step !== steps.length - 1);
+        if (step === 2) {
+            const subject = form.elements.subject.selectedOptions[0]?.textContent.trim();
+            const files = form.elements.attachments.files.length;
+            document.getElementById('submissionReview').textContent =
+                [subject, form.elements.contribution_type.selectedOptions[0]?.textContent,
+                 files ? files + ' attached file(s)' : (form.elements.external_gdrive_url.value ? 'Drive link' : 'No files selected')]
+                .filter(Boolean).join(' · ');
+        }
+        if (moveFocus) steps[step].querySelector('h2').focus();
+    }
+    back.addEventListener('click', () => { step--; showStep(true); });
+    function advance() {
+        const invalid = Array.from(steps[step].querySelectorAll('input, select, textarea'))
+            .find(control => control.willValidate && !control.validity.valid && control.offsetWidth);
+        if (invalid) { invalid.reportValidity(); return; }
+        step++;
+        showStep(true);
+    }
+    next.addEventListener('click', advance);
+    form.addEventListener('submit', event => {
+        if (step !== steps.length - 1) { event.preventDefault(); advance(); }
+    });
+    showStep(false);
+    {% endif %}
     const scopeRadios = document.querySelectorAll('input[name="scope_category"]');
+    const material = form.elements.contribution_type;
+    const assessment = form.elements.exam_type;
+    function showAssessment() {
+        const relevant = ['PYQ', 'SOLUTIONS'].includes(material.value);
+        document.getElementById('assessmentWrapper').classList.toggle('d-none', !relevant);
+        if (!relevant) assessment.value = 'OTHER';
+    }
+    material.addEventListener('change', showAssessment);
+    showAssessment();
     const branchEl = document.getElementById('{{ form.branch.id_for_label }}');
     const semEl = document.getElementById('{{ form.semester.id_for_label }}');
     const semWrap = document.getElementById('semesterWrapper');
@@ -188,8 +248,10 @@ document.addEventListener('DOMContentLoaded', () => {
         return checked ? checked.value : 'CORE';
     }
 
+    let latestSubjectRequest = 0;
     async function refreshSubjects() {
         const scope = getScope();
+        const refreshId = ++latestSubjectRequest;
         if (scope === 'MISC') {
             semWrap.classList.add('d-none');
             subjWrap.classList.add('d-none');
@@ -213,6 +275,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             if (resp.ok) {
                 const html = await resp.text();
+                if (latestSubjectRequest !== refreshId) return;
                 const prev = subjEl.value;
                 subjEl.innerHTML = html;
                 if (prev && subjEl.querySelector(`option[value="${prev}"]`)) {

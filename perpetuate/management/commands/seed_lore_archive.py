@@ -34,7 +34,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 48,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': ['4th-Sem-CSE/MidSem/Data Structures.png'],
@@ -48,7 +47,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 39,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': ['4th-Sem-CSE/MidSem/Digital Electronics and Logic Design.png'],
@@ -62,7 +60,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 34,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': ['4th-Sem-CSE/MidSem/Internet and Web Technologies.png'],
@@ -76,7 +73,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 44,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': ['4th-Sem-CSE/MidSem/Probability & Statistics.png'],
@@ -90,7 +86,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 27,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': ['4th-Sem-CSE/MidSem/Project Management.png'],
@@ -104,7 +99,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 51,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': ['4th-Sem-CSE/MidSem/TOC-1.png', '4th-Sem-CSE/MidSem/TOC-2.png'],
@@ -118,7 +112,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 29,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': ['5th-Sem-CSE/Midsem/Communication Systems.png'],
@@ -132,7 +125,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 63,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': [
@@ -149,7 +141,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 31,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': ['5th-Sem-CSE/Midsem/Microprocessors.png'],
@@ -163,7 +154,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 57,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': [
@@ -180,7 +170,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 36,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': [
@@ -197,7 +186,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'ENDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 41,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': [
@@ -214,7 +202,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'ENDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 72,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': [
@@ -231,7 +218,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'ENDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 40,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': [
@@ -248,7 +234,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'ENDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 68,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': [
@@ -266,7 +251,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'ENDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 45,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': [
@@ -284,7 +268,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'MIDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 33,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': ['Electives/Midsem/Applied Statistics.png'],
@@ -299,7 +282,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'ENDSEM',
         'academic_year_label': '2025',
-        'likes_seed': 49,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': ['Electives/Endsem/Applied Statistics.png'],
@@ -313,7 +295,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'QUIZ',
         'academic_year_label': '2025',
-        'likes_seed': 54,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': [
@@ -332,7 +313,6 @@ LORE_MANIFEST = [
         'contribution_type': 'PYQ',
         'exam_type': 'QUIZ',
         'academic_year_label': '2025',
-        'likes_seed': 46,
         'joining_year': 2024,
         'is_anonymous': False,
         'files': [
@@ -386,6 +366,8 @@ def seed_lore_data(using: str = 'default', lore_dir: Path | None = None) -> dict
     }
 
     with transaction.atomic(using=using):
+        # Provide a starter deck for newly installed archives. Respect existing curation.
+        starter_deck = not ResourceContribution.objects.using(using).exists()
         for item in LORE_MANIFEST:
             existing = ResourceContribution.objects.using(using).filter(title=item['title']).first()
             if existing is not None:
@@ -444,7 +426,7 @@ def seed_lore_data(using: str = 'default', lore_dir: Path | None = None) -> dict
                     contributor=author,
                     contributor_joining_year=LORE_AUTHOR_JOINING_YEAR,
                     is_anonymous=False,
-                    likes_count=item['likes_seed'],
+                    is_public_sample=starter_deck and stats['resources_created'] < 10,
                     status='ACTIVE',
                 )
                 resource.save(using=using)

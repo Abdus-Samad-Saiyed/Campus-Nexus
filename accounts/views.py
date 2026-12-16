@@ -119,19 +119,13 @@ def _is_superuser(user):
 
 def _get_landing_context(request):
     """Context for the platform umbrella homepage, modular services, about, contributors, and contact."""
-    from accounts.models import Contributor, PlatformFeedback
+    from accounts.models import Contributor
     services = [s for s in get_all_services() if s.get('is_active')]
     contributors = Contributor.objects.filter(is_active=True).select_related('nominated_by', 'user').order_by('created_at')
     can_manage_contributors = bool(request.user.is_authenticated and (request.user.is_superuser or request.user.is_staff))
     
-    top_bug_hunters = list(
-        PlatformFeedback.objects
-        .exclude(submitter_name='')
-        .values('submitter_name')
-        .annotate(bugs=Count('id', filter=Q(feedback_type='BUG')), total=Count('id'))
-        .filter(bugs__gt=0)
-        .order_by('-bugs', '-total')[:4]
-    )
+    from accounts.feedback_rankings import bug_leaderboard
+    top_bug_hunters = bug_leaderboard(limit=4)
 
     public_upcoming_rides = []
     try:
@@ -1100,7 +1094,8 @@ def send_signup_otp(request):
         if active_otp:
             request._active_otp_info = f"[OTP: {active_otp} (Cooldown: {wait_sec}s)]"
             emit_otp_console_log(active_otp, phone or email, purpose='SIGNUP', reason=f"Signup OTP resend limit (wait {wait_sec}s)", wait_seconds=wait_sec)
-        return JsonResponse({'success': False, 'error': f'Please wait {wait_sec} seconds before requesting a new code.'}, status=429)
+        return JsonResponse({'success': False, 'error': f'Please wait {wait_sec} seconds before requesting a new code.',
+                             'retry_after': wait_sec}, status=429, headers={'Retry-After': str(wait_sec)})
 
     applicant_details = {
         'name': f"{request.POST.get('first_name', '')} {request.POST.get('last_name', '')}".strip() or getattr(auth_user, 'get_full_name', lambda: '')(),
@@ -1123,11 +1118,11 @@ def send_signup_otp(request):
         if active_otp:
             request._active_otp_info = f"[OTP: {active_otp} (Manual Dispatch)]"
         return JsonResponse({
-            'success': True,
-            'message': 'SMS delivery is currently delayed. An administrator can provide your code, or check console.',
+            'success': False,
+            'error': 'We could not deliver your verification code. Try again in five minutes.',
             'learn_more': '/learn-more/otp-delay/',
-            'console_fallback': True,
-        })
+            'retry_after': 300,
+        }, status=503)
 
     dest_parts = []
     if getattr(otp, 'email_sent', False) or (email and not getattr(otp, 'sms_sent', False)):

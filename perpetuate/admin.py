@@ -101,6 +101,7 @@ class ResourceContributionAdmin(admin.ModelAdmin):
         'is_elective',
         'is_miscellaneous',
         'is_anonymous',
+        'is_public_sample',
         'likes_count',
         'status',
     )
@@ -113,6 +114,7 @@ class ResourceContributionAdmin(admin.ModelAdmin):
         'is_miscellaneous',
         'is_anonymous',
     )
+    list_editable = ('is_public_sample',)
     search_fields = ('title', 'subject__code', 'subject__title', 'contributor__enrollment_number')
     readonly_fields = ('likes_count', 'downloads_count', 'created_at', 'updated_at')
     autocomplete_fields = ('subject',)

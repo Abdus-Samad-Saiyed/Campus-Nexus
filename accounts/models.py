@@ -847,6 +847,17 @@ class FeedbackAttachment(models.Model):
         return f"Attachment for #{self.feedback_id}: {self.display_name}"
 
 
+class BugIssueDelivery(models.Model):
+    """Durable delivery record for a private GitHub triage ticket."""
+
+    feedback = models.OneToOneField(PlatformFeedback, on_delete=models.CASCADE, related_name='issue_delivery')
+    issue_number = models.PositiveIntegerField(null=True, blank=True)
+    next_attempt_at = models.DateTimeField(default=timezone.now, db_index=True)
+    attempts = models.PositiveIntegerField(default=0)
+    awaiting_confirmation = models.BooleanField(default=False)
+    last_error = models.CharField(max_length=200, blank=True)
+
+
 class Contributor(models.Model):
     """Platform contributor and maintainer profile with peer nomination tracking."""
 

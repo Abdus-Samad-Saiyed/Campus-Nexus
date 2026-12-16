@@ -43,8 +43,8 @@ EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
 
 if os.environ.get('ALLOW_POSTGRES_TESTS', '').lower() in ('1', 'true', 'yes'):
     DATABASES = {
-        'default': env.db('TEST_DATABASE_URL', default=env.str('DATABASE_URL')),
-        'guest_demo': env.db('TEST_GUEST_DEMO_DATABASE_URL', default=env.str('GUEST_DEMO_DATABASE_URL')),
+        'default': env.db('TEST_DATABASE_URL'),
+        'guest_demo': env.db('TEST_GUEST_DEMO_DATABASE_URL'),
     }
 else:
     DATABASES = {

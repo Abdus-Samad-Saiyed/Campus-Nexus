@@ -207,13 +207,21 @@ CONTRIBUTION_TYPE_CHOICES = [
     ('PYQ', 'Previous Year Question (PYQ)'),
     ('NOTES', 'Notes'),
     ('REFERENCE', 'Reference Material'),
-    ('EXTRA', 'Extra / Practice'),
+    ('PRACTICE', 'Practice Problems'),
+    ('SOLUTIONS', 'Worked Solutions'),
+    ('LAB', 'Lab Manual or Exercises'),
+    ('ASSIGNMENT', 'Assignment'),
+    ('PROJECT', 'Project Material'),
+    ('EXTRA', 'Other Material'),
 ]
 
 EXAM_TYPE_CHOICES = [
     ('MIDSEM', 'MidSem'),
     ('ENDSEM', 'EndSem'),
     ('QUIZ', 'Quiz'),
+    ('SUPPLEMENTARY', 'Supplementary Exam'),
+    ('PRACTICAL', 'Practical Exam'),
+    ('VIVA', 'Viva'),
     ('OTHER', 'Other / N/A'),
 ]
 
@@ -293,6 +301,7 @@ class ResourceContribution(models.Model):
     is_anonymous = models.BooleanField(default=False, db_index=True)
 
     external_gdrive_url = models.URLField(max_length=500, blank=True)
+    is_public_sample = models.BooleanField(default=False, db_index=True)
     likes_count = models.PositiveIntegerField(default=0, db_index=True)
     downloads_count = models.PositiveIntegerField(default=0)
 

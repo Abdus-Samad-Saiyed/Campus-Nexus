@@ -1,0 +1,22 @@
+{% extends 'perpetuate/base.html' %}
+{% block perpetuate_content %}
+<section class="perp-surface rounded-3 p-3">
+    <h1 class="h4">Archive downloads</h1>
+    {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+    {% if attachments %}
+        <p>Use the file links if your browser blocks multiple downloads.</p>
+        <button type="button" class="btn btn-green mb-3" id="downloadIndividuals">Download all files</button>
+        <ul>
+        {% for attachment in attachments %}
+            <li><a download href="{% url 'perpetuate:download_attachment' attachment.pk %}">{{ attachment.standardized_filename }}</a></li>
+        {% endfor %}
+        </ul>
+        <script>
+        document.getElementById('downloadIndividuals').addEventListener('click', () => {
+            document.querySelectorAll('main a[download]').forEach(link => link.click());
+        });
+        </script>
+    {% endif %}
+    <a href="{% url 'perpetuate:archive_index' %}">Back to archive</a>
+</section>
+{% endblock %}

@@ -76,6 +76,36 @@ class FeedbackEditPermissionsAndLockTests(TestCase):
             status="OPEN",
         )
 
+    def test_public_contact_hidden_and_private_reports_excluded_from_rankings(self):
+        PlatformFeedback.objects.create(
+            submitter_name='Hidden Reporter', is_private=True, feedback_type='BUG',
+            title='Confidential title', description='Confidential description', status='RESOLVED',
+        )
+        self.assertNotContains(self.client.get(reverse('feedback')), self.owner.enrollment_number)
+        self.assertNotContains(self.client.get(reverse('landing')), 'Hidden Reporter')
+        self.assertContains(self.client.get('/learn-more/'), 'What Happened to My SMS Verification Code?')
+
+    def test_new_bug_is_queued_and_sync_only_sends_internal_reference(self):
+        from accounts.management.commands.sync_bug_issues import deliver
+        from accounts.models import BugIssueDelivery
+
+        response = self.client.post(reverse('report_bug'), {
+            'feedback_type': 'BUG', 'title': 'Sensitive title',
+            'description': 'Confidential report text', 'is_private': '1',
+        })
+        self.assertEqual(response.status_code, 302)
+        delivery = BugIssueDelivery.objects.get()
+        with patch('accounts.management.commands.sync_bug_issues.github', return_value={'number': 17}) as send:
+            deliver(delivery.pk, 'nexus/private', 'mock-token', 'nexus-test')
+            deliver(delivery.pk, 'nexus/private', 'mock-token', 'nexus-test')
+        send.assert_called_once()
+        payload = send.call_args.args[2]
+        self.assertIn(f'nexus-test-BUG-{delivery.feedback_id}', payload['title'])
+        self.assertNotIn('Sensitive title', str(payload))
+        self.assertNotIn('Confidential report text', str(payload))
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.issue_number, 17)
+
     def test_owner_can_edit_open_report_and_non_owner_blocked(self):
         self.client.force_login(self.owner)
         res = self.client.get(reverse("edit_feedback", args=[self.open_bug.id]))

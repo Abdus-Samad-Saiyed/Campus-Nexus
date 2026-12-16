@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 
 {% block title %}PERPETUATE — Academic Legacy & PYQ Archive | Campus Nexus{% endblock %}
+{% block meta_description %}<meta name="description" content="Browse samples of NIT Srinagar past exam papers, notes, and study materials. Students can search by course and download originals in PERPETUATE.">{% endblock %}
 
 {% block extra_head %}
 <style>
@@ -191,6 +192,24 @@
     [data-bs-theme="light"] .perp-accent-cyan { color: #0284c7 !important; }
     [data-bs-theme="light"] .perp-surface .btn-close-white {
         filter: invert(1) grayscale(100%) brightness(40%);
+    }
+    .perp-surface, .perp-surface-subtle, .perp-card, .perp-meta-pill, .perp-chip,
+    .perp-lock-card, .perp-input {
+        background: color-mix(in srgb, var(--green) 5%, var(--bs-body-bg)) !important;
+        border-color: color-mix(in srgb, var(--green) 25%, var(--bs-border-color)) !important;
+    }
+    .perp-card::before { background: var(--green); }
+    .perp-code-pill, .perp-chip.active, .perp-chip:hover {
+        background: color-mix(in srgb, var(--green) 12%, var(--bs-body-bg)) !important;
+        color: var(--green) !important;
+        border-color: var(--green) !important;
+    }
+    .perp-accent, .perp-accent-cyan, .perp-card:hover .stretched-link-title {
+        color: var(--green) !important;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .perp-card { transition: none; }
+        .perp-card:hover { transform: none; }
     }
 </style>
 {% endblock %}

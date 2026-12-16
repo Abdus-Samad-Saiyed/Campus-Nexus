@@ -1,0 +1,4 @@
+services:
+  web:
+    image: ${CAMPUS_RELEASE_IMAGE:?Set an immutable Campus Nexus release image}
+    pull_policy: never

@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 
+{% block meta_robots %}<meta name="robots" content="noindex, follow">{% endblock %}
 {% block title %}Feedback & Bug Tracker — Campus Nexus{% endblock %}
 
 {% block meta_description %}<meta name="description" content="Track bug fixes, feature requests, and module proposals on the public Campus Nexus issue tracker built for NIT Srinagar students.">{% endblock %}
@@ -179,7 +180,7 @@
                             <span class="feature-icon" style="width: 36px; height: 36px; font-size: 1.1rem; background: rgba(245, 158, 11, 0.2); color: #f59e0b;">
                                 <i class="bi bi-trophy-fill"></i>
                             </span>
-                            <h5 class="fw-bold text-white mb-0">Bug Hunters Leaderboard</h5>
+                            <h5 class="fw-bold text-white mb-0">Community Bug Hunters</h5>
                         </div>
                         <span class="badge bg-warning-subtle text-warning border border-warning-subtle small">Top Contributors</span>
                     </div>
@@ -322,6 +323,7 @@
     <!-- View Switcher & Search Filter Controls -->
     <div class="glass p-3 mb-4 border-secondary border-opacity-25">
         <form method="GET" action="{% url 'feedback' %}" class="row g-2 align-items-center">
+            {% if audience %}<input type="hidden" name="audience" value="{{ audience }}">{% endif %}
             {% if view_filter %}
                 <input type="hidden" name="view" value="{{ view_filter }}">
             {% endif %}
@@ -380,6 +382,20 @@
             </div>
         {% endif %}
     </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-3" aria-label="Bug report groups">
+        <a class="btn btn-sm btn-dark-custom" href="{% querystring audience=None %}">All feedback</a>
+        <a class="btn btn-sm btn-dark-custom" href="{% querystring audience='community' type=None %}">Community bug reports</a>
+        <a class="btn btn-sm btn-dark-custom" href="{% querystring audience='contributors' type=None %}">Contributor bug reports</a>
+    </div>
+    <details class="glass p-3 mb-3">
+        <summary class="fw-semibold">Contributor bug hunters</summary>
+        <ul class="mt-2 mb-0">
+            {% for hunter in contributor_leaderboard %}
+                <li>{{ hunter.submitter_name }} · {{ hunter.bugs }} reviewed report{{ hunter.bugs|pluralize }}</li>
+            {% empty %}<li>No reviewed public contributor reports yet.</li>{% endfor %}
+        </ul>
+    </details>
 
     <!-- Feedback & Bug Listings -->
     {% if feedbacks %}
@@ -518,12 +534,12 @@
                                     {{ fb.submitter_name|default:"A"|slice:":1"|upper }}
                                 </span>
                                 <span>Reported by: <strong class="text-white">{{ fb.submitter_name|default:"Anonymous Student" }}</strong></span>
-                                {% if fb.submitter_contact %}
+                                {% if fb.submitter_contact and is_admin %}
                                     <span class="badge bg-black bg-opacity-40 border border-secondary border-opacity-25 text-secondary font-monospace ms-1" style="font-size: 0.7rem;">
                                         {{ fb.submitter_contact }}
                                     </span>
                                 {% endif %}
-                                {% if fb.reported_by and fb.user and fb.reported_by != fb.user %}
+                                {% if is_admin and fb.reported_by and fb.user and fb.reported_by != fb.user %}
                                     <span class="badge bg-secondary-subtle text-secondary border border-secondary border-opacity-25 ms-1 py-0.5 px-1.5 d-inline-flex align-items-center gap-1" style="font-size: 0.68rem;" title="Logged on their behalf by {{ fb.reported_by.get_full_name|default:fb.reported_by.enrollment_number }}">
                                         <i class="bi bi-person-fill-up"></i> via {{ fb.reported_by.first_name|default:fb.reported_by.enrollment_number }}
                                     </span>

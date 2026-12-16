@@ -1,7 +1,16 @@
 """Web views for PERPETUATE academic archive, study lists, leaderboard, uploads, and moderation."""
 
 import os
+import logging
+
+import pypdfium2 as pdfium
 from urllib.parse import quote
+from uuid import UUID
+
+from PIL import Image
+from pypdf.errors import PyPdfError
+
+from accounts.throttling import rate_limit
 
 from django.contrib import messages
 from django.contrib.auth import logout as auth_logout
@@ -45,7 +54,7 @@ from perpetuate.services.catalog_service import (
     filter_subjects_by_scope,
     get_batch_footprint_summary,
     get_trailblazers_leaderboard,
-    is_resource_in_preview_top_ten,
+    public_samples,
     propose_subject_alias,
     query_resources,
     recategorize_misc_resource,
@@ -54,6 +63,8 @@ from perpetuate.services.catalog_service import (
     toggle_study_list_membership,
     user_has_full_perpetuate_access,
 )
+from perpetuate.services.previews import open_preview
+from perpetuate.services.exports import MAX_BYTES, MAX_FILES, MAX_RESOURCES, build_export
 from perpetuate.services.upload_service import (
     PERPETUATE_MAX_FILE_MB,
     PERPETUATE_MAX_FILES_PER_UPLOAD,
@@ -86,7 +97,7 @@ _UNLOCK_FEATURES = {
     ),
     'download': (
         'Offline File Downloads',
-        'You can preview the Top 10 most-liked papers inline right away. Sign in or register to download files offline or access the entire archive.',
+        'You can preview the sample papers inline right away. Sign in or register to download files offline or access the entire archive.',
         'bi-download',
     ),
     'like': (
@@ -106,7 +117,7 @@ _UNLOCK_FEATURES = {
     ),
     'full_archive': (
         'Full Academic Vault Access',
-        'Preview visitors can view the Top 10 most-liked papers. Sign in or create a student account to unlock all semesters, electives, and archives.',
+        'Preview visitors can view the sample papers. Sign in or create a student account to unlock all semesters, electives, and archives.',
         'bi-journals',
     ),
 }
@@ -187,17 +198,17 @@ def _build_archive_context(request, has_full_access: bool) -> dict:
     total_subjects_count = Subject.objects.filter(is_active=True).exclude(course_kind='MISC').count()
 
     if not has_full_access:
-        # Strict public/demo lure: top 10 by default popularity only, ignoring search/filter params.
+        # Public samples are independent of search and filters.
         attempted_unlock = any(
             bool(request.GET.get(k))
             for k in ('q', 'branch', 'year', 'sem', 'mode', 'type', 'exam', 'sort', 'page')
         )
-        top_ten = list(query_resources(sort_by='most_liked')[:10])
+        samples = list(public_samples())
         return {
             'has_full_access': False,
             'is_demo_visitor': is_guest_demo(request),
             'attempted_unlock': attempted_unlock,
-            'resources': top_ten,
+            'resources': samples,
             'page_obj': None,
             'total_active_count': total_active_count,
             'total_subjects_count': total_subjects_count,
@@ -230,6 +241,24 @@ def _build_archive_context(request, has_full_access: bool) -> dict:
     sort_by = (request.GET.get('sort') or 'most_liked').strip().lower()
     if sort_by not in ('most_liked', 'newest', 'most_downloaded'):
         sort_by = 'most_liked'
+
+    filter_labels = {
+        'q': 'Search', 'branch': 'Branch', 'year': 'Year', 'sem': 'Semester',
+        'mode': 'Scope', 'type': 'Material', 'exam': 'Assessment', 'sort': 'Sort',
+        'subject': 'Subject',
+    }
+    active_filters = []
+    display_values = {**dict(CONTRIBUTION_TYPE_CHOICES), **dict(EXAM_TYPE_CHOICES), **dict(SORT_CHOICES)}
+    for field, label in filter_labels.items():
+        value = request.GET.get(field, '').strip()
+        if value:
+            remaining = request.GET.copy()
+            remaining.pop(field, None)
+            remaining.pop('page', None)
+            url = reverse('perpetuate:archive_index')
+            if remaining:
+                url += '?' + remaining.urlencode()
+            active_filters.append((label, display_values.get(value, value), url))
 
     qs = query_resources(
         search_query=q,
@@ -276,6 +305,8 @@ def _build_archive_context(request, has_full_access: bool) -> dict:
         'user_lists': user_lists,
         'saved_resource_map': saved_resource_map,
         'search_query': q,
+        'active_filters': active_filters,
+        'selected_subject': subject_id,
         'selected_branch': branch,
         'selected_year': year,
         'selected_sem': sem,
@@ -426,7 +457,7 @@ def contribute_resource_view(request):
 
 def resource_detail_view(request, resource_id):
     """Viewer & download page for an individual contribution.
-    Public and GUEST_DEMO users can view the Top 10 most-liked papers inline;
+    Public and GUEST_DEMO users can view the sample papers inline;
     remaining papers and interactive actions require a student account.
     """
     resource = get_object_or_404(
@@ -438,7 +469,7 @@ def resource_detail_view(request, resource_id):
         raise Http404('This contribution has been removed by an administrator.')
 
     has_full = user_has_full_perpetuate_access(request)
-    if not has_full and not is_resource_in_preview_top_ten(resource.pk):
+    if not has_full and not (resource.is_public_sample and resource.status == 'ACTIVE'):
         return _lure_redirect(request, feature='full_archive')
 
     if has_full:
@@ -477,10 +508,81 @@ def resource_detail_view(request, resource_id):
     )
 
 
+@require_POST
+@rate_limit(key_prefix='perpetuate_export', limit=5, period_seconds=60)
+def export_resources_view(request):
+    if not user_has_full_perpetuate_access(request):
+        return _lure_redirect(request, feature='download')
+    export_format = request.POST.get('format')
+    raw_ids = request.POST.getlist('resources')
+    if export_format not in ('zip', 'pdf', 'individual') or not 1 <= len(raw_ids) <= MAX_RESOURCES:
+        return render(request, 'perpetuate/export.html', {
+            'error': f'Choose a download format and select 1 to {MAX_RESOURCES} resources.',
+        }, status=400)
+    try:
+        ids = list(dict.fromkeys(UUID(value) for value in raw_ids))
+    except ValueError:
+        raise Http404('Resource unavailable.')
+    resources = ResourceContribution.objects.filter(pk__in=ids, status__in=('ACTIVE', 'FLAGGED'))
+    by_id = {resource.pk: resource for resource in resources.prefetch_related('attachments__stored_file')}
+    if len(by_id) != len(ids):
+        raise Http404('One or more resources are unavailable.')
+    attachments = [attachment for pk in ids for attachment in by_id[pk].attachments.all()]
+    if not attachments or any(not by_id[pk].attachments.all() for pk in ids):
+        error = 'One or more resources have no local files. Open those resources to access their Drive links.'
+    elif len(attachments) > MAX_FILES or sum(att.stored_file.byte_size for att in attachments) > MAX_BYTES:
+        error = 'Select fewer files. Each export supports up to 40 files and 100 MB of originals.'
+    elif export_format == 'pdf' and any(not (att.is_image or att.is_pdf) for att in attachments):
+        error = 'Combined PDF supports images and PDFs only. Choose ZIP for this selection.'
+    else:
+        error = ''
+    if error or export_format == 'individual':
+        return render(request, 'perpetuate/export.html', {
+            'error': error, 'attachments': attachments if not error else [],
+        }, status=400 if error else 200)
+    try:
+        bundle = build_export(attachments, export_format)
+    except ValueError as exc:
+        return render(request, 'perpetuate/export.html', {'error': str(exc)}, status=400)
+    except (OSError, Image.DecompressionBombError, PyPdfError):
+        return render(request, 'perpetuate/export.html', {
+            'error': 'A file could not be included. Try individual downloads or report the resource.',
+        }, status=422)
+    resources.update(downloads_count=F('downloads_count') + 1)
+    return FileResponse(
+        bundle, filename=f'perpetuate.{export_format}', as_attachment=True,
+        content_type='application/zip' if export_format == 'zip' else 'application/pdf',
+        headers={'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex'},
+    )
+
+
+def preview_attachment_view(request, attachment_id):
+    attachment = get_object_or_404(
+        ResourceAttachment.objects.select_related('resource', 'stored_file'), pk=attachment_id,
+    )
+    resource = attachment.resource
+    if resource.status == 'REMOVED' and not request.user.is_staff:
+        raise Http404('Attachment unavailable.')
+    if not user_has_full_perpetuate_access(request) and not (
+        resource.is_public_sample and resource.status == 'ACTIVE'
+    ):
+        raise Http404('Preview unavailable.')
+    if not (attachment.is_image or attachment.is_pdf):
+        raise Http404('Preview unavailable.')
+    try:
+        handle = open_preview(attachment.stored_file)
+    except (OSError, ValueError, IndexError, Image.DecompressionBombError, pdfium.PdfiumError):
+        logging.getLogger(__name__).warning('Could not render archive preview %s', attachment.pk)
+        raise Http404('Preview unavailable.')
+    return FileResponse(handle, content_type='image/webp', headers={
+        'Cache-Control': 'private, no-cache',
+        'X-Robots-Tag': 'noindex',
+        'X-Content-Type-Options': 'nosniff',
+    })
+
+
 def download_attachment_view(request, attachment_id):
-    """Protected file stream. Allows inline preview (?inline=1) for Top 10 papers to guests,
-    while offline downloads and non-Top-10 files require student auth.
-    """
+    """Serve originals only after checking archive access, including inline viewing."""
     att = get_object_or_404(
         ResourceAttachment.objects.select_related('resource', 'stored_file'),
         pk=attachment_id,
@@ -489,10 +591,11 @@ def download_attachment_view(request, attachment_id):
         raise Http404('Attachment unavailable.')
 
     inline = request.GET.get('inline') == '1' and (att.is_image or att.is_pdf or att.is_text)
-    has_full = user_has_full_perpetuate_access(request)
-    if not has_full:
-        if not (inline and is_resource_in_preview_top_ten(att.resource_id)):
-            return _lure_redirect(request, feature='download')
+    if not user_has_full_perpetuate_access(request):
+        return redirect(
+            f"{reverse('perpetuate:unlock_access')}?feature=download&next="
+            f"{quote(reverse('perpetuate:resource_detail', args=[att.resource_id]), safe='/')}"
+        )
 
     if not inline:
         ResourceContribution.objects.filter(pk=att.resource_id).update(downloads_count=F('downloads_count') + 1)
@@ -509,6 +612,8 @@ def download_attachment_view(request, attachment_id):
         filename=att.standardized_filename,
         content_type=content_type,
     )
+    response['Cache-Control'] = 'private, no-store'
+    response['X-Robots-Tag'] = 'noindex'
     response['X-Content-Type-Options'] = 'nosniff'
     return response
 
