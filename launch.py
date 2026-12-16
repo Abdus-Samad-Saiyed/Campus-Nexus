@@ -204,7 +204,7 @@ def execute_server(cmd_args, env_map, pg_host="127.0.0.1", pg_port=5432, redis_h
             env=env_map, skip_migrations=cluster,
         )
         # The cluster enforces its own migration gate. Single-worker launches rely on preflight.
-        if preflight and not cluster:
+        if preflight == 2 and not cluster:
             print("\n[ERROR] Server startup stopped because infrastructure preflight failed.")
             return preflight
         status = subprocess.run(cmd_args, env=env_map).returncode
@@ -374,8 +374,7 @@ def main():
         r_h = args.redis_host or prof["redis_host"]
         r_p = args.redis_port or prof["redis_port"]
         port = args.port or prof["daphne_port"]
-        ensure_infrastructure(pg_h, pg_p, r_h, r_p, port)
-        return
+        raise SystemExit(ensure_infrastructure(pg_h, pg_p, r_h, r_p, port))
 
     # Headless / Direct CLI invocation
     if args.workers or args.port or args.bind or args.pg_port or args.redis_port:

@@ -273,12 +273,14 @@ def bind_and_verify_all(pg_host=None, pg_port=None, redis_host=None, redis_port=
     mig_ok = pg_ok and (not migrate or apply_migrations())
 
     print("-" * 60)
-    if pg_ok and redis_ok and cf_ok and mig_ok:
-        print("[SUCCESS] All infrastructure instances (PostgreSQL, Redis, Cloudflared) are bound & healthy!")
-        return True
-    else:
-        print("[WARNING] One or more components reported warnings. Review output above.")
-        return False
+    if not (pg_ok and mig_ok):
+        print("[ERROR] Database connection or migration failed.")
+        return 2
+    if not (redis_ok and cf_ok):
+        print("[WARNING] Redis or Cloudflare is unavailable.")
+        return 1
+    print("[SUCCESS] Infrastructure checks passed.")
+    return 0
 
 
 if __name__ == "__main__":
@@ -292,7 +294,7 @@ if __name__ == "__main__":
     parser.add_argument("--skip-migrations", action="store_true", help="Let the launcher run migrations")
     args = parser.parse_args()
 
-    success = bind_and_verify_all(
+    status = bind_and_verify_all(
         pg_host=args.pg_host,
         pg_port=args.pg_port,
         redis_host=args.redis_host,
@@ -301,4 +303,4 @@ if __name__ == "__main__":
         start_tunnel=not args.no_tunnel,
         migrate=not args.skip_migrations,
     )
-    sys.exit(0 if success else 1)
+    sys.exit(status)
