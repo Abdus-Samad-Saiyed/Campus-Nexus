@@ -1,0 +1,61 @@
+<details class="perp-surface rounded-3 p-3 mb-3" id="archive-export">
+    <summary class="fw-semibold">Download selection <span id="export-count" aria-live="polite">0 selected</span></summary>
+    <ul id="export-selection" class="mt-2"></ul>
+    <p class="small perp-muted">Choose up to 12 resources. ZIP includes the original files. PDF supports images and PDFs.</p>
+    <form method="post" action="{% url 'perpetuate:export_resources' %}" data-no-transition>
+        {% csrf_token %}
+        <div id="export-inputs"></div>
+        <div class="d-flex flex-wrap gap-2">
+            <button class="btn btn-green" name="format" value="zip" disabled>Download ZIP</button>
+            <button class="btn btn-dark-custom" name="format" value="pdf" disabled>Combine as PDF</button>
+            <button class="btn btn-dark-custom" name="format" value="individual" disabled>Individual files</button>
+            <button class="btn btn-dark-custom" type="button" id="export-clear">Clear selection</button>
+        </div>
+    </form>
+</details>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const tray = document.getElementById('archive-export');
+    const storageKey = 'perpetuate-export-{{ request.user.pk }}';
+    let selected = new Map();
+    try { selected = new Map(JSON.parse(sessionStorage.getItem(storageKey) || '[]')); } catch {}
+    const list = document.getElementById('export-selection');
+    const inputs = document.getElementById('export-inputs');
+    function refresh() {
+        try { sessionStorage.setItem(storageKey, JSON.stringify([...selected])); } catch {}
+        document.getElementById('export-count').textContent = selected.size + ' selected';
+        list.replaceChildren();
+        inputs.replaceChildren();
+        for (const [id, title] of selected) {
+            const row = document.createElement('li');
+            const remove = document.createElement('button');
+            remove.className = 'btn btn-sm btn-dark-custom ms-2';
+            remove.type = 'button';
+            remove.textContent = 'Remove';
+            remove.setAttribute('aria-label', 'Remove ' + title);
+            remove.onclick = () => { selected.delete(id); refresh(); };
+            row.append(document.createTextNode(title), remove);
+            list.append(row);
+            const input = document.createElement('input');
+            input.type = 'hidden'; input.name = 'resources'; input.value = id;
+            inputs.append(input);
+        }
+        for (const item of document.querySelectorAll('[data-export-resource]')) {
+            item.checked = selected.has(item.dataset.exportResource);
+            item.disabled = selected.size >= 12 && !item.checked;
+        }
+        tray.querySelectorAll('button[name="format"]').forEach(button => { button.disabled = selected.size === 0; });
+    }
+    document.addEventListener('change', event => {
+        const item = event.target;
+        const id = item.dataset.exportResource;
+        if (!id) return;
+        if (item.checked && selected.size < 12) { selected.set(id, item.dataset.exportTitle); tray.open = true; }
+        else { selected.delete(id); }
+        refresh();
+    });
+    document.getElementById('export-clear').onclick = () => { selected.clear(); refresh(); };
+    document.body.addEventListener('htmx:afterSwap', refresh);
+    refresh();
+});
+</script>
