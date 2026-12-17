@@ -1,7 +1,13 @@
 """Web views for PERPETUATE academic archive, study lists, leaderboard, uploads, and moderation."""
 
 import os
+import logging
+
+import pypdfium2 as pdfium
 from urllib.parse import quote
+
+from PIL import Image
+
 
 from django.contrib import messages
 from django.contrib.auth import logout as auth_logout
@@ -45,7 +51,7 @@ from perpetuate.services.catalog_service import (
     filter_subjects_by_scope,
     get_batch_footprint_summary,
     get_trailblazers_leaderboard,
-    is_resource_in_preview_top_ten,
+    public_samples,
     propose_subject_alias,
     query_resources,
     recategorize_misc_resource,
@@ -54,6 +60,7 @@ from perpetuate.services.catalog_service import (
     toggle_study_list_membership,
     user_has_full_perpetuate_access,
 )
+from perpetuate.services.previews import open_preview
 from perpetuate.services.upload_service import (
     PERPETUATE_MAX_FILE_MB,
     PERPETUATE_MAX_FILES_PER_UPLOAD,
@@ -86,7 +93,7 @@ _UNLOCK_FEATURES = {
     ),
     'download': (
         'Offline File Downloads',
-        'You can preview the Top 10 most-liked papers inline right away. Sign in or register to download files offline or access the entire archive.',
+        'You can preview the sample papers inline right away. Sign in or register to download files offline or access the entire archive.',
         'bi-download',
     ),
     'like': (
@@ -106,7 +113,7 @@ _UNLOCK_FEATURES = {
     ),
     'full_archive': (
         'Full Academic Vault Access',
-        'Preview visitors can view the Top 10 most-liked papers. Sign in or create a student account to unlock all semesters, electives, and archives.',
+        'Preview visitors can view the sample papers. Sign in or create a student account to unlock all semesters, electives, and archives.',
         'bi-journals',
     ),
 }
@@ -187,17 +194,17 @@ def _build_archive_context(request, has_full_access: bool) -> dict:
     total_subjects_count = Subject.objects.filter(is_active=True).exclude(course_kind='MISC').count()
 
     if not has_full_access:
-        # Strict public/demo lure: top 10 by default popularity only, ignoring search/filter params.
+        # Public samples are independent of search and filters.
         attempted_unlock = any(
             bool(request.GET.get(k))
             for k in ('q', 'branch', 'year', 'sem', 'mode', 'type', 'exam', 'sort', 'page')
         )
-        top_ten = list(query_resources(sort_by='most_liked')[:10])
+        samples = list(public_samples())
         return {
             'has_full_access': False,
             'is_demo_visitor': is_guest_demo(request),
             'attempted_unlock': attempted_unlock,
-            'resources': top_ten,
+            'resources': samples,
             'page_obj': None,
             'total_active_count': total_active_count,
             'total_subjects_count': total_subjects_count,
@@ -426,7 +433,7 @@ def contribute_resource_view(request):
 
 def resource_detail_view(request, resource_id):
     """Viewer & download page for an individual contribution.
-    Public and GUEST_DEMO users can view the Top 10 most-liked papers inline;
+    Public and GUEST_DEMO users can view the sample papers inline;
     remaining papers and interactive actions require a student account.
     """
     resource = get_object_or_404(
@@ -438,7 +445,7 @@ def resource_detail_view(request, resource_id):
         raise Http404('This contribution has been removed by an administrator.')
 
     has_full = user_has_full_perpetuate_access(request)
-    if not has_full and not is_resource_in_preview_top_ten(resource.pk):
+    if not has_full and not (resource.is_public_sample and resource.status == 'ACTIVE'):
         return _lure_redirect(request, feature='full_archive')
 
     if has_full:
@@ -477,10 +484,33 @@ def resource_detail_view(request, resource_id):
     )
 
 
+def preview_attachment_view(request, attachment_id):
+    attachment = get_object_or_404(
+        ResourceAttachment.objects.select_related('resource', 'stored_file'), pk=attachment_id,
+    )
+    resource = attachment.resource
+    if resource.status == 'REMOVED' and not request.user.is_staff:
+        raise Http404('Attachment unavailable.')
+    if not user_has_full_perpetuate_access(request) and not (
+        resource.is_public_sample and resource.status == 'ACTIVE'
+    ):
+        raise Http404('Preview unavailable.')
+    if not (attachment.is_image or attachment.is_pdf):
+        raise Http404('Preview unavailable.')
+    try:
+        handle = open_preview(attachment.stored_file)
+    except (OSError, ValueError, IndexError, Image.DecompressionBombError, pdfium.PdfiumError):
+        logging.getLogger(__name__).warning('Could not render archive preview %s', attachment.pk)
+        raise Http404('Preview unavailable.')
+    return FileResponse(handle, content_type='image/webp', headers={
+        'Cache-Control': 'private, no-cache',
+        'X-Robots-Tag': 'noindex',
+        'X-Content-Type-Options': 'nosniff',
+    })
+
+
 def download_attachment_view(request, attachment_id):
-    """Protected file stream. Allows inline preview (?inline=1) for Top 10 papers to guests,
-    while offline downloads and non-Top-10 files require student auth.
-    """
+    """Serve originals only after checking archive access, including inline viewing."""
     att = get_object_or_404(
         ResourceAttachment.objects.select_related('resource', 'stored_file'),
         pk=attachment_id,
@@ -489,10 +519,11 @@ def download_attachment_view(request, attachment_id):
         raise Http404('Attachment unavailable.')
 
     inline = request.GET.get('inline') == '1' and (att.is_image or att.is_pdf or att.is_text)
-    has_full = user_has_full_perpetuate_access(request)
-    if not has_full:
-        if not (inline and is_resource_in_preview_top_ten(att.resource_id)):
-            return _lure_redirect(request, feature='download')
+    if not user_has_full_perpetuate_access(request):
+        return redirect(
+            f"{reverse('perpetuate:unlock_access')}?feature=download&next="
+            f"{quote(reverse('perpetuate:resource_detail', args=[att.resource_id]), safe='/')}"
+        )
 
     if not inline:
         ResourceContribution.objects.filter(pk=att.resource_id).update(downloads_count=F('downloads_count') + 1)
@@ -509,6 +540,8 @@ def download_attachment_view(request, attachment_id):
         filename=att.standardized_filename,
         content_type=content_type,
     )
+    response['Cache-Control'] = 'private, no-store'
+    response['X-Robots-Tag'] = 'noindex'
     response['X-Content-Type-Options'] = 'nosniff'
     return response
 

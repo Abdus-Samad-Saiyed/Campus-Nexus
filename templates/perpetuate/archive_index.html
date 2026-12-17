@@ -1,19 +1,20 @@
 {% extends 'perpetuate/base.html' %}
 
 {% block perpetuate_content %}
+<h1 class="visually-hidden">PERPETUATE Study Archive</h1>
 {% if not has_full_access %}
 <!-- Public & Guest Demo Lure Banner (Strict Top-10 Preview) -->
 <div class="perp-surface p-3 p-md-4 rounded-4 mb-4">
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
         <div>
             <span class="badge bg-warning-subtle text-warning border border-warning-subtle mb-2">
-                <i class="bi bi-lock-fill me-1"></i> Preview Showcase · Top 10 Popular Resources
+                <i class="bi bi-lock-fill me-1"></i> Sample resources
             </span>
             <h5 class="fw-bold perp-heading mb-1">
-                Explore NIT Srinagar's Most-Liked Study Vault
+                Explore NIT Srinagar's Study Archive
             </h5>
             <p class="perp-muted small mb-0">
-                Showing and unlocking inline reading for the top 10 of <strong>{{ total_active_count }}</strong> archived footprints across <strong>{{ total_subjects_count }}</strong> subjects.
+                Showing and unlocking inline reading for selected samples from <strong>{{ total_active_count }}</strong> archived footprints across <strong>{{ total_subjects_count }}</strong> subjects.
                 {% if is_demo_visitor %}
                     Guest Demo mode lets you read these top 10 papers online — sign up or sign in as an NIT Srinagar student to unlock search, all semesters &amp; electives, offline downloads, study lists, and contributing.
                 {% else %}
@@ -48,7 +49,7 @@
     </div>
 </div>
 
-<!-- Public Top 10 Results Deck -->
+<!-- Public Sample Results -->
 <div id="resourceResultsContainer">
     {% include 'perpetuate/partials/resource_results.html' %}
 </div>

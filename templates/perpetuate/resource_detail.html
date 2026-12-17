@@ -57,7 +57,7 @@
             {% endif %}
 
             <!-- External Google Drive Link -->
-            {% if resource.external_gdrive_url %}
+            {% if has_full_access and resource.external_gdrive_url %}
                 <div class="perp-surface-subtle p-3 rounded-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-3">
                     <div>
                         <div class="small fw-bold perp-heading">
@@ -94,13 +94,13 @@
                                     </div>
                                 </div>
                                 <div class="d-flex gap-2 flex-shrink-0">
-                                    {% if att.is_image or att.is_pdf or att.is_text %}
+                                    {% if has_full_access and att.is_image or has_full_access and att.is_pdf or has_full_access and att.is_text %}
                                         <a href="{% url 'perpetuate:download_attachment' att.id %}?inline=1" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-dark-custom">
-                                            <i class="bi bi-eye me-1"></i> View Inline
+                                            <i class="bi bi-eye me-1"></i> View original
                                         </a>
                                     {% endif %}
                                     {% if has_full_access %}
-                                        <a href="{% url 'perpetuate:download_attachment' att.id %}" class="btn btn-sm btn-green">
+                                        <a href="{% url 'perpetuate:download_attachment' att.id %}" class="btn btn-sm btn-green" download>
                                             <i class="bi bi-download me-1"></i> Download
                                         </a>
                                     {% else %}
@@ -111,9 +111,9 @@
                                 </div>
                             </div>
 
-                            {% if att.is_image %}
+                            {% if att.is_image or att.is_pdf %}
                                 <div class="mt-2 text-center rounded-3 overflow-hidden border border-secondary border-opacity-25 bg-black bg-opacity-25">
-                                    <img src="{% url 'perpetuate:download_attachment' att.id %}?inline=1"
+                                    <img src="{% url 'perpetuate:preview_attachment' att.id %}"
                                          alt="{{ att.standardized_filename }}"
                                          loading="lazy"
                                          class="img-fluid"
@@ -123,6 +123,8 @@
                         </div>
                     {% endfor %}
                 </div>
+            {% elif resource.external_gdrive_url and not has_full_access %}
+                <p class="small perp-muted">Sign in to open the Drive resource.</p>
             {% elif not resource.external_gdrive_url %}
                 <p class="small perp-muted">No files attached.</p>
             {% endif %}
