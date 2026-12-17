@@ -434,6 +434,18 @@ async function requestSignupOtp() {
     feedback.className = 'small mt-1 text-info font-monospace';
     feedback.textContent = 'Dispatching 6-digit verification code to your email...';
 
+    function startResendTimer(seconds) {
+        const end = Date.now() + seconds * 1000;
+        function update() {
+            const remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+            btn.disabled = remaining > 0;
+            btn.textContent = remaining ? 'Resend in ' + remaining + 's' : 'Resend OTP';
+            if (!remaining) clearInterval(timer);
+        }
+        const timer = setInterval(update, 1000);
+        update();
+    }
+
     try {
         const formData = new FormData();
         formData.append('phone_number', phone);
@@ -460,19 +472,18 @@ async function requestSignupOtp() {
             const otpInput = document.getElementById('phoneOtpInput');
             if (otpInput) otpInput.focus();
 
-            let cooldown = 60;
-            const timer = setInterval(() => {
-                cooldown--;
-                if (cooldown <= 0) {
-                    clearInterval(timer);
-                    btn.disabled = false;
-                    btn.innerHTML = '<i class="bi bi-send me-1"></i> Resend OTP';
-                } else {
-                    btn.innerHTML = `<i class="bi bi-clock me-1"></i> Wait ${cooldown}s`;
-                }
-            }, 1000);
+            startResendTimer(data.retry_after || 60);
         } else {
-            throw new Error(data.error || 'Failed to dispatch verification code.');
+            if (!data.retry_after) throw new Error(data.error || 'Failed to dispatch verification code.');
+            feedback.className = 'small mt-1 text-danger';
+            feedback.textContent = data.error;
+            if (data.learn_more === '/learn-more/otp-delay/') {
+                const help = document.createElement('a');
+                help.href = data.learn_more;
+                help.textContent = ' OTP delivery help';
+                feedback.append(help);
+            }
+            startResendTimer(data.retry_after);
         }
     } catch (err) {
         btn.disabled = false;

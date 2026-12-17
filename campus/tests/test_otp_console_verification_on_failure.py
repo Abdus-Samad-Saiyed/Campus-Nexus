@@ -33,6 +33,17 @@ class OtpConsoleVerificationOnFailureTests(TestCase):
         )
         self.client = Client()
 
+    def test_signup_reports_delivery_failure_and_retry(self):
+        with patch("accounts.two_factor.dispatch_sms", return_value=False), \
+             patch("accounts.two_factor.dispatch_email_otp", return_value=False), \
+             patch("accounts.two_factor.emit_otp_console_log"):
+            response = self.client.post(reverse("send_signup_otp"), {
+                "phone_number": self.user.phone_number, "email": self.user.email,
+            })
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(response.json()["success"])
+        self.assertEqual(response.json()["retry_after"], 300)
+
     def test_otp_persists_and_is_accepted_when_carrier_and_smtp_fail(self):
         """When SMS and SMTP delivery fail (dispatch limit/failure), OTP must NOT be deleted and must be accepted."""
         with patch("accounts.two_factor.dispatch_sms", return_value=False), \

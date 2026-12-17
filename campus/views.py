@@ -317,6 +317,9 @@ def _handle_feedback_post(request: HttpRequest, error_redirect: str = "feedback"
         )
         if uploaded_files:
             _save_feedback_attachments(feedback, uploaded_files)
+        if feedback_type == 'BUG':
+            from accounts.models import BugIssueDelivery
+            BugIssueDelivery.objects.create(feedback=feedback)
 
     actor_enrollment = request.user.enrollment_number if request.user.is_authenticated else "Guest"
     audit_desc = f"[{feedback.get_feedback_type_display()}] {title[:100]}"
@@ -407,20 +410,14 @@ def feedback_view(request: HttpRequest) -> HttpResponse:
         if view_filter == 'mine':
             qs = my_qs
 
-    # Community Bug Hunters Leaderboard (public entries only)
-    leaderboard = list(
-        PlatformFeedback.objects
-        .filter(is_private=False)
-        .exclude(submitter_name='')
-        .values('submitter_name')
-        .annotate(
-            total=Count('id'),
-            bugs=Count('id', filter=Q(feedback_type='BUG')),
-            resolved=Count('id', filter=Q(status='RESOLVED'))
-        )
-        .filter(total__gt=0)
-        .order_by('-bugs', '-total')[:5]
-    )
+    from accounts.feedback_rankings import bug_leaderboard, contributor_credit
+    leaderboard = bug_leaderboard()
+    contributor_leaderboard = bug_leaderboard(contributors=True)
+    audience = request.GET.get('audience', '')
+    if audience in ('community', 'contributors'):
+        qs = qs.filter(feedback_type='BUG')
+        credit = contributor_credit()
+        qs = qs.filter(credit) if audience == 'contributors' else qs.exclude(credit)
 
     if search_query:
         qs = qs.filter(Q(title__icontains=search_query) | Q(description__icontains=search_query))
@@ -451,6 +448,8 @@ def feedback_view(request: HttpRequest) -> HttpResponse:
         "view_filter": view_filter,
         "my_stats": my_stats,
         "leaderboard": leaderboard,
+        "contributor_leaderboard": contributor_leaderboard,
+        "audience": audience,
         "feedback_types": PlatformFeedback.FEEDBACK_TYPES,
         "status_choices": PlatformFeedback.STATUS_CHOICES,
         "module_choices": PlatformFeedback.MODULE_CHOICES,

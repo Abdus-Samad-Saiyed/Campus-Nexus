@@ -181,9 +181,18 @@ class FeedbackAttachmentInline(admin.TabularInline):
 class PlatformFeedbackAdmin(admin.ModelAdmin):
     list_display = ['title', 'feedback_type', 'module_category', 'is_private', 'user', 'reported_by', 'submitter_name', 'status', 'has_attachment', 'created_at']
     list_filter = ['feedback_type', 'module_category', 'is_private', 'status', 'created_at']
-    search_fields = ['title', 'description', 'submitter_name', 'user__enrollment_number', 'reported_by__enrollment_number']
-    readonly_fields = ['created_at']
+    search_fields = ['=id', 'title', 'description', 'submitter_name', 'user__enrollment_number', 'reported_by__enrollment_number']
+    readonly_fields = ['created_at', 'github_delivery']
     inlines = [FeedbackAttachmentInline]
+
+    @admin.display(description="Private GitHub ticket")
+    def github_delivery(self, obj):
+        delivery = getattr(obj, 'issue_delivery', None)
+        if delivery is None:
+            return '—'
+        if delivery.issue_number:
+            return f'Issue #{delivery.issue_number}'
+        return delivery.last_error or 'Queued'
 
     @admin.display(boolean=True, description="Attachment")
     def has_attachment(self, obj):
