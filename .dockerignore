@@ -49,3 +49,12 @@ docker-compose*.yml
 docs/
 *.md
 !README.md
+
+# Local host data and unrelated artifacts
+pgdata*/
+logs/
+LORE/
+bug-report-screenshots/
+load-testing/
+.agents/
+.github/

@@ -1,0 +1,54 @@
+name: CI
+on:
+  workflow_call:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  NO_COLOR: "0"
+
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python manage.py check --settings=campus.settings.test
+      - run: python manage.py makemigrations --check --dry-run --settings=campus.settings.test
+      - run: python manage.py test accounts coordinate campus perpetuate --settings=campus.settings.test
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-local-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ALLOW_POSTGRES_TESTS: '1'
+      TEST_DATABASE_URL: postgresql://postgres:ci-local-only@127.0.0.1:5432/campus_ci
+      TEST_GUEST_DEMO_DATABASE_URL: postgresql://postgres:ci-local-only@127.0.0.1:5432/campus_ci_demo
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python manage.py test accommodate perpetuate --settings=campus.settings.test

@@ -14,7 +14,7 @@ Covers:
 import json
 from datetime import timedelta
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -365,6 +365,7 @@ class Stage1WebAuthnEndpointTests(TestCase):
             ).exists()
         )
 
+    @override_settings(ALLOWED_HOSTS=['testserver', 'tunnel-demo.trycloudflare.com'])
     def test_passkey_registration_with_dynamic_tunnel_origin(self):
         """Passkey registration succeeds through reverse proxy or Cloudflare tunnel origins."""
         self.client.force_login(self.user)
