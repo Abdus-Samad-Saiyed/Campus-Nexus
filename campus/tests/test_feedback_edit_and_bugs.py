@@ -83,6 +83,7 @@ class FeedbackEditPermissionsAndLockTests(TestCase):
         )
         self.assertNotContains(self.client.get(reverse('feedback')), self.owner.enrollment_number)
         self.assertNotContains(self.client.get(reverse('landing')), 'Hidden Reporter')
+        self.assertContains(self.client.get('/learn-more/'), 'What Happened to My SMS Verification Code?')
 
     def test_new_bug_is_queued_and_sync_only_sends_internal_reference(self):
         from accounts.management.commands.sync_bug_issues import deliver

@@ -14,7 +14,7 @@
   "@type": "BreadcrumbList",
   "itemListElement": [
     {"@type": "ListItem", "position": 1, "name": "Campus Nexus", "item": "{{ canonical_site_url }}/"},
-    {"@type": "ListItem", "position": 2, "name": "Help & Security", "item": "{{ canonical_site_url }}/learn-more/passkeys/"},
+    {"@type": "ListItem", "position": 2, "name": "Help & Security", "item": "{{ canonical_site_url }}/learn-more/"},
     {"@type": "ListItem", "position": 3, "name": "{{ topic.title }}", "item": "{{ canonical_site_url }}/learn-more/{{ topic.slug }}/"}
   ]
 }
@@ -47,7 +47,7 @@
     <nav aria-label="breadcrumb" class="mb-4">
         <ol class="breadcrumb small">
             <li class="breadcrumb-item"><a href="{% if user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'landing' %}{% endif %}" class="text-secondary text-decoration-none"><i class="bi bi-house-door me-1"></i>Home</a></li>
-            <li class="breadcrumb-item"><a href="/learn-more/passkeys/" class="text-secondary text-decoration-none">Help &amp; Security</a></li>
+            <li class="breadcrumb-item"><a href="/learn-more/" class="text-secondary text-decoration-none">Help &amp; Security</a></li>
             <li class="breadcrumb-item active text-light" aria-current="page">{{ topic.title }}</li>
         </ol>
     </nav>
