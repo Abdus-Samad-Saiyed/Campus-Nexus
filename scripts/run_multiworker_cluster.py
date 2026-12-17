@@ -18,6 +18,7 @@ Options:
 
 import argparse
 import asyncio
+import errno
 import os
 import signal
 import subprocess
@@ -189,23 +190,28 @@ class MultiWorkerCluster:
             s.settimeout(0.25)
             return s.connect_ex(("127.0.0.1", port)) == 0
 
-    def _cleanup_stale_ports(self):
-        """Clean up any orphan Daphne processes listening on worker ports before launch."""
-        for port in self.worker_ports:
+    def _check_startup_ports(self):
+        for port in (self.proxy_port, *self.worker_ports):
             if self._is_port_occupied(port):
-                print(f"[MultiWorkerCluster] Cleaning up stale listener on worker port 127.0.0.1:{port}...")
-                if sys.platform == "win32":
-                    try:
-                        output = subprocess.check_output(f'netstat -ano | findstr ":{port} "', shell=True, text=True)
-                        for line in output.splitlines():
-                            parts = line.strip().split()
-                            if len(parts) >= 5 and "LISTENING" in parts:
-                                pid = int(parts[-1])
-                                if pid != os.getpid():
-                                    subprocess.run(f"taskkill /F /PID {pid}", shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    except Exception:
-                        pass
-                time.sleep(0.2)
+                raise OSError(errno.EADDRINUSE, f"Launch blocked: port {port} is already in use.")
+
+    async def _wait_for_worker_sockets(self, timeout=45.0):
+        """Wait for every Daphne listener before exposing the proxy."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        while True:
+            for port, process in self.workers.items():
+                if process.poll() is not None:
+                    raise RuntimeError(f"Daphne worker on port {port} exited with code {process.returncode}.")
+            socket_states = await asyncio.gather(
+                *(asyncio.to_thread(self._is_port_occupied, port) for port in self.worker_ports)
+            )
+            pending = [port for port, listening in zip(self.worker_ports, socket_states) if not listening]
+            if not pending:
+                return
+            if loop.time() >= deadline:
+                raise TimeoutError(f"Daphne did not start listening on ports: {', '.join(map(str, pending))}.")
+            await asyncio.sleep(0.2)
 
     async def _forward_stream(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
         """Asynchronously pipe bytes from reader to writer with 64KB chunks."""
@@ -353,19 +359,15 @@ class MultiWorkerCluster:
         print("  CAMPUS NEXUS — MULTI-WORKER ASGI ARCHITECTURE")
         print("=" * 70)
         print(f"  * Public Listening Address : http://{self.bind_host}:{self.proxy_port}/")
-        print(f"  * Total Active ASGI Workers: {self.num_workers} processes")
+        print(f"  * Configured ASGI Workers   : {self.num_workers} processes")
         print(f"  * Worker Ports             : {', '.join(str(p) for p in self.worker_ports)}")
         print(f"  * Settings Module          : {self.settings_module}")
         print(f"  * Early Launch Mode        : {'ENABLED' if self.early_launch else 'DISABLED'}")
         print("=" * 70)
-        log_verbose_event(
-            f"[MultiWorkerCluster] Cluster started on {self.bind_host}:{self.proxy_port} with {self.num_workers} ASGI workers (ports: {self.worker_ports})."
-        )
+        self._check_startup_ports()
 
         # Pre-migrate default and guest_demo databases before worker startup
         for db_alias in ("default", "guest_demo"):
-            if db_alias == "default" and not self.early_launch:
-                continue
             print(f"[MultiWorkerCluster] Running migrations for '{db_alias}' database before worker startup...")
             try:
                 subprocess.run(
@@ -378,40 +380,27 @@ class MultiWorkerCluster:
                         f"--settings={self.settings_module}",
                     ],
                     env=self._get_worker_env(),
-                    check=False,
+                    check=True,
                 )
-            except Exception as e:
-                print(f"[MultiWorkerCluster] Pre-migration notice ({db_alias}): {e}")
+            except subprocess.CalledProcessError as exc:
+                raise SystemExit(f"[MultiWorkerCluster] Migration failed for {db_alias}. Workers were not started.") from exc
 
-        # 1. Early port conflict check: prevent starting workers if proxy port is already occupied
-        if self._is_port_occupied(self.proxy_port):
-            print(f"\n[MultiWorkerCluster] ERROR: Port {self.proxy_port} is already in use by another running server instance.")
-            print(f"[MultiWorkerCluster] Please stop the existing server on {self.bind_host}:{self.proxy_port} before starting a new cluster.\n")
-            raise OSError(10048, f"Address ({self.bind_host}, {self.proxy_port}) is already in use.")
-
-        # 2. Clean up any stale/orphaned Daphne worker processes
-        self._cleanup_stale_ports()
-
-        # Ensure Redis is running for multi-worker WebSockets
-        self._ensure_redis()
-
-        # Start Daphne workers
-        for port in self.worker_ports:
-            print(f"[MultiWorkerCluster] Starting Daphne worker on 127.0.0.1:{port}...")
-            self.spawn_worker(port)
-
-        # Wait briefly for workers to bind sockets
-        await asyncio.sleep(1.0)
-
-        # Start Proxy Server with exception-safe fallback
         try:
+            self._ensure_redis()
+            for port in self.worker_ports:
+                print(f"[MultiWorkerCluster] Starting Daphne worker on 127.0.0.1:{port}...")
+                self.spawn_worker(port)
+            await self._wait_for_worker_sockets()
             self.server = await asyncio.start_server(
                 self._handle_connection, self.bind_host, self.proxy_port
             )
         except Exception as exc:
-            print(f"\n[MultiWorkerCluster] ERROR: Failed to bind proxy on {self.bind_host}:{self.proxy_port}: {exc}")
+            print(f"\n[MultiWorkerCluster] ERROR: Startup failed: {exc}")
             self.shutdown()
             raise
+        log_verbose_event(
+            f"[MultiWorkerCluster] Cluster started on {self.bind_host}:{self.proxy_port} with {self.num_workers} ASGI workers (ports: {self.worker_ports})."
+        )
         print(
             f"[MultiWorkerCluster] Load-balancing proxy active on {self.bind_host}:{self.proxy_port}."
         )
