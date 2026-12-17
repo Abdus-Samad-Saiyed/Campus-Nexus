@@ -62,7 +62,6 @@ def sitemap_xml(request):
         ("/accommodate/", "0.9", "daily"),
         ("/learn-more/", "0.8", "monthly"),
         ("/contributors/", "0.6", "monthly"),
-        ("/feedback/", "0.6", "weekly"),
         ("/contact/", "0.6", "monthly"),
     ]
     for slug in LEARN_MORE_TOPICS:

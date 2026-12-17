@@ -29,3 +29,4 @@ pywebpush>=2.0
 # Academic document previews and exports
 pypdfium2==5.15.2
 pypdf==6.21.4
+cryptography>=44

@@ -442,9 +442,8 @@ def dispatch_email_otp(email: str, code: str, purpose: str = '2FA', user: User =
     user_name = user.display_name if user else "NIT Srinagar Student"
 
     plain_content = (
+        f"Your Campus Nexus verification code is {code}.\n\n"
         f"Hello {user_name},\n\n"
-        f"Your single-use Campus Nexus verification code is:\n\n"
-        f"    {code}\n\n"
         f"Purpose: {label}\n"
         f"Validity: 5 minutes.\n"
         f"Do not share this code with anyone.\n\n"
@@ -457,17 +456,18 @@ def dispatch_email_otp(email: str, code: str, purpose: str = '2FA', user: User =
     <head><meta charset="utf-8"></head>
     <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #050B08; color: #FFFFFF; padding: 24px; margin: 0;">
       <div style="max-width: 520px; margin: 0 auto; background-color: #0B1612; border: 1px solid #143525; border-radius: 12px; padding: 32px; box-shadow: 0 4px 24px rgba(0,0,0,0.5);">
+        <p style="margin: 0;">Your Campus Nexus verification code</p>
+        <div style="background-color: #050B08; border: 1px solid #08B74F; border-radius: 8px; padding: 18px; text-align: center; margin: 24px 0;">
+          <span dir="ltr" style="font-family: monospace; font-size: 32px; font-weight: 700; letter-spacing: 6px; color: #08B74F;">{escape(code)}</span>
+        </div>
         <div style="margin-bottom: 20px;">
           <h2 style="color: #08B74F; margin: 0; font-size: 20px; letter-spacing: 0.5px;">CAMPUS NEXUS</h2>
           <span style="color: #64748B; font-size: 11px; text-transform: uppercase; letter-spacing: 1px;">NIT Srinagar &bull; Security Verification</span>
         </div>
         <h3 style="color: #FFFFFF; margin-top: 0; font-size: 17px;">{escape(label)}</h3>
         <p style="color: #94A3B8; font-size: 14px; line-height: 1.5;">
-          Hello <strong>{escape(user_name)}</strong>, use the 6-digit verification code below to authorize your action:
+          Hello <strong>{escape(user_name)}</strong>, use the 6-digit verification code above to authorize your action:
         </p>
-        <div style="background-color: #050B08; border: 1px solid #08B74F; border-radius: 8px; padding: 18px; text-align: center; margin: 24px 0;">
-          <span style="font-family: monospace; font-size: 32px; font-weight: 700; letter-spacing: 6px; color: #08B74F;">{escape(code)}</span>
-        </div>
         <p style="color: #94A3B8; font-size: 13px; line-height: 1.4;">
           ⏱ <strong>Valid for 5 minutes</strong> &bull; Single-use only.<br>
           🛡 Never share this code. Platform staff will never ask for your verification code.
