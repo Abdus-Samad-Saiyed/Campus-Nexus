@@ -160,7 +160,7 @@ LEARN_MORE_TOPICS: Dict[str, Dict[str, Any]] = {
 def learn_more_view(request: HttpRequest, topic: Optional[str] = None) -> HttpResponse:
     """Educational help and diagnostic page explaining platform security and operational policies."""
     if not topic:
-        topic = "passkeys"
+        return render(request, "nexus/learn_more_index.html", {"topics": LEARN_MORE_TOPICS.values()})
 
     slug = topic.strip().lower()
     topic_data = LEARN_MORE_TOPICS.get(slug)

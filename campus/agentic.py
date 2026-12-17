@@ -2,8 +2,6 @@ from django.http import HttpResponse, JsonResponse
 from django.conf import settings
 from campus.learn_more import LEARN_MORE_TOPICS
 
-# Today's date for sitemap <lastmod> (updated at deploy time via settings)
-_SITEMAP_LASTMOD = "2026-12-01"
 
 
 def _base_url(request) -> str:
@@ -47,7 +45,7 @@ def robots_txt(request):
         "Disallow: /demo/exit/",
         "",
         f"Sitemap: {base}/sitemap.xml",
-        f"Agentmap: {base}/.well-known/ard.json",
+        f"# Agent discovery: {base}/.well-known/ard.json",
     ]
     return HttpResponse("\n".join(lines), content_type="text/plain; charset=utf-8")
 
@@ -60,6 +58,7 @@ def sitemap_xml(request):
         ("/services/", "0.8", "weekly"),
         ("/coordinate/", "0.9", "daily"),
         ("/accommodate/", "0.9", "daily"),
+        ("/perpetuate/", "0.8", "weekly"),
         ("/learn-more/", "0.8", "monthly"),
         ("/contributors/", "0.6", "monthly"),
         ("/contact/", "0.6", "monthly"),
@@ -72,7 +71,6 @@ def sitemap_xml(request):
         url_entries.append(
             f"  <url>\n"
             f"    <loc>{base}{path}</loc>\n"
-            f"    <lastmod>{_SITEMAP_LASTMOD}</lastmod>\n"
             f"    <changefreq>{changefreq}</changefreq>\n"
             f"    <priority>{priority}</priority>\n"
             f"  </url>"
