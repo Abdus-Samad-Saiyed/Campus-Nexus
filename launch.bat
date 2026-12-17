@@ -12,7 +12,10 @@ where powershell >nul 2>nul
 if %ERRORLEVEL% neq 0 goto :run_python
 
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0launch.ps1" %*
-exit /b %ERRORLEVEL%
+if %ERRORLEVEL% equ 0 exit /b 0
+
+echo.
+echo [WARNING] PowerShell launcher returned code %ERRORLEVEL%. Falling back to Python launcher...
 
 :run_python
 "%PYTHON_EXE%" "%~dp0launch.py" %*

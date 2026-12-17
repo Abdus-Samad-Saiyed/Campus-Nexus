@@ -254,8 +254,7 @@ def apply_migrations():
     return res_default.returncode == 0 and res_guest.returncode == 0
 
 
-def bind_and_verify_all(pg_host=None, pg_port=None, redis_host=None, redis_port=None,
-                        daphne_port=None, start_tunnel=True, migrate=True):
+def bind_and_verify_all(pg_host=None, pg_port=None, redis_host=None, redis_port=None, daphne_port=None, start_tunnel=True):
     if daphne_port is None:
         daphne_port = int(os.environ.get("CAMPUS_APP_PORT", "8000") or 8000)
     print("=" * 60)
@@ -270,17 +269,18 @@ def bind_and_verify_all(pg_host=None, pg_port=None, redis_host=None, redis_port=
     )
     cf_ok = ensure_cloudflared(daphne_port) if should_tunnel else True
 
-    mig_ok = pg_ok and (not migrate or apply_migrations())
+    if pg_ok:
+        mig_ok = apply_migrations()
+    else:
+        mig_ok = False
 
     print("-" * 60)
-    if not (pg_ok and mig_ok):
-        print("[ERROR] Database connection or migration failed.")
-        return 2
-    if not (redis_ok and cf_ok):
-        print("[WARNING] Redis or Cloudflare is unavailable.")
-        return 1
-    print("[SUCCESS] Infrastructure checks passed.")
-    return 0
+    if pg_ok and redis_ok and cf_ok and mig_ok:
+        print("[SUCCESS] All infrastructure instances (PostgreSQL, Redis, Cloudflared) are bound & healthy!")
+        return True
+    else:
+        print("[WARNING] One or more components reported warnings. Review output above.")
+        return False
 
 
 if __name__ == "__main__":
@@ -291,16 +291,14 @@ if __name__ == "__main__":
     parser.add_argument("--redis-port", type=int, default=None, help="Redis port")
     parser.add_argument("--daphne-port", type=int, default=int(os.environ.get("CAMPUS_APP_PORT", "8000") or 8000), help="Daphne port for cloudflared tunnel")
     parser.add_argument("--no-tunnel", action="store_true", help="Skip cloudflared tunnel start")
-    parser.add_argument("--skip-migrations", action="store_true", help="Let the launcher run migrations")
     args = parser.parse_args()
 
-    status = bind_and_verify_all(
+    success = bind_and_verify_all(
         pg_host=args.pg_host,
         pg_port=args.pg_port,
         redis_host=args.redis_host,
         redis_port=args.redis_port,
         daphne_port=args.daphne_port,
         start_tunnel=not args.no_tunnel,
-        migrate=not args.skip_migrations,
     )
-    sys.exit(status)
+    sys.exit(0 if success else 1)

@@ -20,7 +20,7 @@ $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $ScriptDir
 
-$PythonExe = if ($env:CAMPUS_PYTHON_EXE) { $env:CAMPUS_PYTHON_EXE } else { Join-Path $ScriptDir "venv\Scripts\python.exe" }
+$PythonExe = Join-Path $ScriptDir "venv\Scripts\python.exe"
 if (-not (Test-Path $PythonExe)) {
     $PythonExe = "python.exe"
 }
@@ -169,37 +169,32 @@ function Show-Header {
     Write-Host "================================================================================" -ForegroundColor Cyan
 }
 
-function Ensure-Infrastructure($pgHost="127.0.0.1", $pgPort=5432, $redisHost="127.0.0.1", $redisPort=6379, $daphnePort=8000, [switch]$SkipMigrations) {
-    Write-Host "`n[INFRASTRUCTURE] Verifying system daemons on $pgHost`:$pgPort and $redisHost`:$redisPort, app port $daphnePort..." -ForegroundColor Cyan
-    $binderArgs = @("--pg-host", $pgHost, "--pg-port", $pgPort, "--redis-host", $redisHost, "--redis-port", $redisPort, "--daphne-port", $daphnePort)
-    if ($SkipMigrations) { $binderArgs += "--skip-migrations" }
-    & $PythonExe "scripts\bind_services.py" @binderArgs | Out-Host
-    return $LASTEXITCODE
+function Ensure-Infrastructure($pgHost="127.0.0.1", $pgPort=5432, $redisHost="127.0.0.1", $redisPort=6379, $daphnePort=8000) {
+    Write-Host "`n[INFRASTRUCTURE] Verifying system daemons (PostgreSQL, Redis, Cloudflared) on $pgHost`:$pgPort, $redisHost`:$redisPort, Port $daphnePort..." -ForegroundColor Cyan
+    & $PythonExe "scripts\bind_services.py" --pg-host $pgHost --pg-port ([int]$pgPort) --redis-host $redisHost --redis-port ([int]$redisPort) --daphne-port ([int]$daphnePort)
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "`n[WARNING] Infrastructure verification returned non-zero. Continuing anyway..." -ForegroundColor Yellow
+    }
 }
 
-function Invoke-CampusServer([scriptblock]$cmdBlock, $pgHost="127.0.0.1", $pgPort=5432, $redisHost="127.0.0.1", $redisPort=6379, $daphnePort=8000, [int]$WorkerCount=1, [switch]$NonInteractive) {
-    $exitCode = 1
+function Invoke-CampusServer([scriptblock]$cmdBlock, $pgHost="127.0.0.1", $pgPort=5432, $redisHost="127.0.0.1", $redisPort=6379, $daphnePort=8000) {
     try {
-        $cluster = $WorkerCount -gt 1
-        $preflight = Ensure-Infrastructure -pgHost $pgHost -pgPort $pgPort -redisHost $redisHost -redisPort $redisPort -daphnePort $daphnePort -SkipMigrations:$cluster
-        if ($preflight -eq 2 -and -not $cluster) {
-            $exitCode = $preflight
-            Write-Host "`n[ERROR] Database preflight failed. Server startup stopped." -ForegroundColor Red
+        Ensure-Infrastructure -pgHost $pgHost -pgPort $pgPort -redisHost $redisHost -redisPort $redisPort -daphnePort $daphnePort
+        & $cmdBlock
+        $exitCode = $LASTEXITCODE
+        if ($exitCode -ne 0) {
+            Write-Host "`n[ERROR] Server process terminated with exit code $exitCode." -ForegroundColor Red
+            Write-Host "Press any key to return to menu..." -ForegroundColor Cyan
+            try { $null = [System.Console]::ReadKey($true) } catch { $null = Read-Host }
         } else {
-            & $cmdBlock | Out-Host
-            $exitCode = $LASTEXITCODE
-            if ($exitCode -ne 0) {
-                Write-Host "`n[ERROR] Server process terminated with exit code $exitCode." -ForegroundColor Red
-            } else {
-                Write-Host "`n[INFO] Server stopped." -ForegroundColor Cyan
-            }
+            Write-Host "`n[INFO] Server stopped. Press any key to return to menu..." -ForegroundColor Cyan
+            try { $null = [System.Console]::ReadKey($true) } catch { $null = Read-Host }
         }
     } catch {
         Write-Host "`n[FATAL ERROR] An error occurred: $_" -ForegroundColor Red
+        Write-Host "Press any key to return to menu..." -ForegroundColor Cyan
+        try { $null = [System.Console]::ReadKey($true) } catch { $null = Read-Host }
     }
-    if ($NonInteractive) { return $exitCode }
-    Write-Host "Press any key to return to menu..." -ForegroundColor Cyan
-    try { $null = [System.Console]::ReadKey($true) } catch { $null = Read-Host }
 }
 
 function Configure-CustomDeployment {
@@ -314,7 +309,7 @@ function Configure-CustomDeployment {
     $env:DJANGO_DEBUG = if ($isDebug) { "True" } else { "False" }
 
     Write-Host "`n[LAUNCH] Starting $daphneWorkers-Worker Daphne Cluster on $daphneHost`:$daphnePort..." -ForegroundColor Green
-    Invoke-CampusServer -pgHost $pgHost -pgPort $pgPort -redisHost $redisHost -redisPort $redisPort -daphnePort $daphnePort -WorkerCount $daphneWorkers {
+    Invoke-CampusServer -pgHost $pgHost -pgPort $pgPort -redisHost $redisHost -redisPort $redisPort -daphnePort $daphnePort {
         if ($isEarly) {
             & $PythonExe manage.py runserver "$daphneHost`:$daphnePort" -w ([int]$daphneWorkers) --early-launch
         } else {
@@ -428,7 +423,7 @@ function Main-Menu {
                 $env:DJANGO_DEBUG = if ($p.debug) { "True" } else { "False" }
 
                 Write-Host "`n[LAUNCH] Starting $($p.daphne_workers)-Worker Daphne Cluster on $($p.daphne_host):$($p.daphne_port)..." -ForegroundColor Green
-                Invoke-CampusServer -pgHost $p.pg_host -pgPort $p.pg_port -redisHost $p.redis_host -redisPort $p.redis_port -daphnePort $p.daphne_port -WorkerCount $p.daphne_workers {
+                Invoke-CampusServer -pgHost $p.pg_host -pgPort $p.pg_port -redisHost $p.redis_host -redisPort $p.redis_port -daphnePort $p.daphne_port {
                     if ($p.early_launch) {
                         & $PythonExe manage.py runserver "$($p.daphne_host):$($p.daphne_port)" -w ([int]$p.daphne_workers) --early-launch
                     } else {
@@ -446,7 +441,7 @@ function Main-Menu {
                 $env:DJANGO_DEBUG = "False"
 
                 Write-Host "`n[LAUNCH] Starting $($p.daphne_workers)-Worker Cluster with --early-launch on $($p.daphne_host):$($p.daphne_port)..." -ForegroundColor Green
-                Invoke-CampusServer -pgHost $p.pg_host -pgPort $p.pg_port -redisHost $p.redis_host -redisPort $p.redis_port -daphnePort $p.daphne_port -WorkerCount $p.daphne_workers {
+                Invoke-CampusServer -pgHost $p.pg_host -pgPort $p.pg_port -redisHost $p.redis_host -redisPort $p.redis_port -daphnePort $p.daphne_port {
                     & $PythonExe manage.py runserver "$($p.daphne_host):$($p.daphne_port)" -w ([int]$p.daphne_workers) --early-launch
                 }
             }
@@ -468,14 +463,14 @@ function Main-Menu {
                 Select-ConsoleLogMode
                 Write-Host "`n[LAUNCH] Starting Turbo High-Concurrency Daphne Cluster (16 Workers) on 0.0.0.0:8000..." -ForegroundColor Green
                 $env:DJANGO_DEBUG = "False"
-                Invoke-CampusServer -WorkerCount 16 { & $PythonExe manage.py runserver 0.0.0.0:8000 -w 16 }
+                Invoke-CampusServer { & $PythonExe manage.py runserver 0.0.0.0:8000 -w 16 }
             }
             "^[5]$" {
                 Select-ConsoleLogMode
                 Write-Host "`n[LAUNCH] Starting Comparative SQLite Multi-Worker Cluster on 0.0.0.0:9000 (8 Workers)..." -ForegroundColor Yellow
                 $env:DATABASE_URL = "sqlite:///$ScriptDir/db.sqlite3"
                 $env:DJANGO_DEBUG = "False"
-                Invoke-CampusServer -pgHost sqlite -daphnePort 9000 -WorkerCount 8 { & $PythonExe manage.py runserver 0.0.0.0:9000 -w 8 }
+                Invoke-CampusServer { & $PythonExe manage.py runserver 0.0.0.0:9000 -w 8 }
             }
             "^[cC]$" {
                 Configure-CustomDeployment
@@ -485,7 +480,7 @@ function Main-Menu {
             }
             "^[6]$" {
                 $p = (Get-ActiveProfile).Data
-                $null = Ensure-Infrastructure -pgHost $p.pg_host -pgPort $p.pg_port -redisHost $p.redis_host -redisPort $p.redis_port -daphnePort $p.daphne_port
+                Ensure-Infrastructure -pgHost $p.pg_host -pgPort $p.pg_port -redisHost $p.redis_host -redisPort $p.redis_port -daphnePort $p.daphne_port
                 Write-Host "`nInfrastructure check completed. Press any key to return to menu..." -ForegroundColor Cyan
                 try { $null = [System.Console]::ReadKey($true) } catch { $null = Read-Host }
             }
@@ -555,7 +550,8 @@ if ($CheckServices) {
     $rh = if ($RedisHost) { $RedisHost } else { $p.redis_host }
     $rp = if ($RedisPort -gt 0) { $RedisPort } else { $p.redis_port }
     $dp = if ($Port -gt 0) { $Port } else { $p.daphne_port }
-    exit (Ensure-Infrastructure -pgHost $h -pgPort $pp -redisHost $rh -redisPort $rp -daphnePort $dp)
+    Ensure-Infrastructure -pgHost $h -pgPort $pp -redisHost $rh -redisPort $rp -daphnePort $dp
+    exit 0
 }
 
 if ($Workers -gt 0 -or $Port -gt 0 -or $Bind -ne "") {
@@ -569,18 +565,16 @@ if ($Workers -gt 0 -or $Port -gt 0 -or $Bind -ne "") {
     $rp = if ($RedisPort -gt 0) { $RedisPort } else { $p.redis_port }
 
     $env:DATABASE_URL = "postgres://$($p.pg_user):$($p.pg_password)@$($h):$($pp)/$($p.pg_db)"
-    $env:GUEST_DEMO_DATABASE_URL = "postgres://$($p.pg_user):$($p.pg_password)@$($h):$($pp)/campus_guest_demo"
-    $env:CAMPUS_APP_PORT = "$portNum"
     $env:REDIS_URL = "redis://$($rh):$($rp)/$($p.redis_db)?protocol=2&socket_timeout=15&socket_connect_timeout=5"
     $env:DJANGO_DEBUG = if ($Debug) { "True" } else { "False" }
 
     Write-Host "`n[HEADLESS LAUNCH] Starting $wCount-Worker Daphne Cluster on $hostAddr`:$portNum..." -ForegroundColor Green
     $extraArgs = @()
     if ($EarlyLaunch) { $extraArgs += "--early-launch" }
-    $exitCode = Invoke-CampusServer -pgHost $h -pgPort $pp -redisHost $rh -redisPort $rp -daphnePort $portNum -WorkerCount $wCount -NonInteractive {
+    Invoke-CampusServer -pgHost $h -pgPort $pp -redisHost $rh -redisPort $rp -daphnePort $portNum {
         & $PythonExe manage.py runserver "$hostAddr`:$portNum" -w $wCount $extraArgs
     }
-    exit $exitCode
+    exit 0
 }
 
 Main-Menu

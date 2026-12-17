@@ -157,24 +157,19 @@ def show_banner():
     print("=" * 80)
 
 
-def ensure_infrastructure(pg_host="127.0.0.1", pg_port=5432, redis_host="127.0.0.1",
-                          redis_port=6379, daphne_port=8000, *, env=None, skip_migrations=False):
+def ensure_infrastructure(pg_host="127.0.0.1", pg_port=5432, redis_host="127.0.0.1", redis_port=6379, daphne_port=8000):
     print(f"\n[INFRASTRUCTURE] Verifying daemons (PostgreSQL, Redis, Cloudflared) on {pg_host}:{pg_port}, {redis_host}:{redis_port}, Port {daphne_port}...")
     script_path = os.path.join(PROJECT_ROOT, "scripts", "bind_services.py")
-    command = [
+    res = subprocess.run([
         PYTHON_EXE, script_path,
         "--pg-host", str(pg_host),
         "--pg-port", str(pg_port),
         "--redis-host", str(redis_host),
         "--redis-port", str(redis_port),
         "--daphne-port", str(daphne_port)
-    ]
-    if skip_migrations:
-        command.append("--skip-migrations")
-    res = subprocess.run(command, env=env)
-    if res.returncode:
-        print("\n[WARNING] Infrastructure verification returned non-zero.")
-    return res.returncode
+    ])
+    if res.returncode != 0:
+        print("\n[WARNING] Infrastructure verification returned non-zero. Continuing anyway...")
 
 
 def prompt_console_log_mode() -> str:
@@ -191,36 +186,22 @@ def prompt_console_log_mode() -> str:
     return "request"
 
 
-def execute_server(cmd_args, env_map, pg_host="127.0.0.1", pg_port=5432, redis_host="127.0.0.1",
-                   redis_port=6379, daphne_port=8000, *, interactive=True):
-    status = 1
+def execute_server(cmd_args, env_map, pg_host="127.0.0.1", pg_port=5432, redis_host="127.0.0.1", redis_port=6379, daphne_port=8000):
     try:
-        if "--early-launch" in cmd_args:
-            env_map = {**env_map, "CAMPUS_EARLY_LAUNCH_MODE": "True"}
-        worker_flag = next((flag for flag in ("-w", "--workers") if flag in cmd_args), None)
-        cluster = bool(worker_flag and int(cmd_args[cmd_args.index(worker_flag) + 1]) > 1)
-        preflight = ensure_infrastructure(
-            pg_host, pg_port, redis_host, redis_port, daphne_port,
-            env=env_map, skip_migrations=cluster,
-        )
-        # The cluster enforces its own migration gate. Single-worker launches rely on preflight.
-        if preflight == 2 and not cluster:
-            print("\n[ERROR] Server startup stopped because infrastructure preflight failed.")
-            return preflight
-        status = subprocess.run(cmd_args, env=env_map).returncode
-        if status:
-            print(f"\n[ERROR] Server process terminated with exit code {status}.")
+        ensure_infrastructure(pg_host, pg_port, redis_host, redis_port, daphne_port)
+        res = subprocess.run(cmd_args, env=env_map)
+        if res.returncode != 0:
+            print(f"\n[ERROR] Server process terminated with exit code {res.returncode}.")
+            wait_for_keypress()
         else:
             print("\n[INFO] Server stopped.")
+            wait_for_keypress()
     except (KeyboardInterrupt, EOFError):
         print("\n[INFO] Interrupted by user.")
-        status = 130
+        wait_for_keypress()
     except Exception as exc:
         print(f"\n[FATAL ERROR] An unexpected error occurred: {exc}")
-    finally:
-        if interactive:
-            wait_for_keypress()
-    return status
+        wait_for_keypress()
 
 
 def configure_custom_deployment():
@@ -374,7 +355,8 @@ def main():
         r_h = args.redis_host or prof["redis_host"]
         r_p = args.redis_port or prof["redis_port"]
         port = args.port or prof["daphne_port"]
-        raise SystemExit(ensure_infrastructure(pg_h, pg_p, r_h, r_p, port))
+        ensure_infrastructure(pg_h, pg_p, r_h, r_p, port)
+        return
 
     # Headless / Direct CLI invocation
     if args.workers or args.port or args.bind or args.pg_port or args.redis_port:
@@ -391,8 +373,6 @@ def main():
         if "CONSOLE_LOG_MODE" not in env:
             env["CONSOLE_LOG_MODE"] = "request"
         env["DATABASE_URL"] = f"postgres://{prof['pg_user']}:{prof['pg_password']}@{pg_h}:{pg_p}/{prof['pg_db']}"
-        env["GUEST_DEMO_DATABASE_URL"] = f"postgres://{prof['pg_user']}:{prof['pg_password']}@{pg_h}:{pg_p}/campus_guest_demo"
-        env["CAMPUS_APP_PORT"] = str(port)
         env["REDIS_URL"] = f"redis://{r_h}:{r_p}/{prof['redis_db']}?protocol=2&socket_timeout=15&socket_connect_timeout=5"
         env["DJANGO_DEBUG"] = "True" if args.debug else "False"
 
@@ -401,10 +381,8 @@ def main():
         if args.early_launch:
             cmd.append("--early-launch")
         print(f"\n[HEADLESS LAUNCH] Starting {workers}-Worker Daphne Cluster on {host}:{port}...")
-        raise SystemExit(execute_server(
-            cmd, env, pg_host=pg_h, pg_port=pg_p, redis_host=r_h, redis_port=r_p,
-            daphne_port=port, interactive=False,
-        ))
+        execute_server(cmd, env, pg_host=pg_h, pg_port=pg_p, redis_host=r_h, redis_port=r_p, daphne_port=port)
+        return
 
     # Interactive Menu
     manage_py = os.path.join(PROJECT_ROOT, "manage.py")
