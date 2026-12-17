@@ -6,7 +6,7 @@
                 {% if selected_sort == 'newest' %}Newest First{% elif selected_sort == 'most_downloaded' %}Most Downloaded{% else %}Most Liked{% endif %}
             </strong>)
         {% else %}
-            Showing <strong class="perp-heading">Top 10</strong> most-liked preview footprints &mdash; click any paper to read inline
+            Showing <strong class="perp-heading">sample resources</strong> &mdash; click any paper to read inline
         {% endif %}
     </div>
     {% if has_full_access %}
@@ -128,7 +128,7 @@
 </div>
 
 {% if not has_full_access %}
-    <!-- Conversion Wall Footer after Top 10 -->
+    <!-- Conversion Wall Footer after Sample Resources -->
     <div class="perp-lock-card p-4 rounded-4 mt-4 text-center">
         <span class="badge perp-lock-badge mb-2">
             <i class="bi bi-lock-fill me-1"></i> {{ total_active_count }} Total Footprints in Archive

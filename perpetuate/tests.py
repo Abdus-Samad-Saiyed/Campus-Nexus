@@ -264,18 +264,19 @@ class PerpetuateAccessControlTests(TestCase):
                 semester=5,
                 contributor=self.verified_student,
                 likes_count=idx * 3,
+                is_public_sample=idx >= 6,
                 external_gdrive_url=f'https://drive.google.com/file/d/sample{idx}/view',
             )
             self.resources.append(r)
 
-    def test_logged_out_and_guest_demo_only_see_top_10_lure(self):
+    def test_logged_out_and_guest_demo_only_see_curated_samples(self):
         # Anonymous visitor sees exactly Top 10 sorted by likes_count desc
         resp = self.client.get(reverse('perpetuate:archive_index'))
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(resp.context['has_full_access'])
         self.assertEqual(len(resp.context['resources']), 10)
-        self.assertEqual(resp.context['resources'][0].likes_count, 45)
-        self.assertEqual(resp.context['resources'][-1].likes_count, 18)
+        self.assertEqual(resp.context['resources'][0], self.resources[5])
+        self.assertEqual(resp.context['resources'][-1], self.resources[-1])
 
         # Attempting search/filter query params stays locked on Top 10
         resp_filtered = self.client.get(reverse('perpetuate:archive_index') + '?q=DAA&page=2')
@@ -313,10 +314,15 @@ class PerpetuateAccessControlTests(TestCase):
             self.assertContains(top_detail, 'Student Account Required')
 
             inline_resp = self.client.get(reverse('perpetuate:download_attachment', args=[top_att.id]) + '?inline=1')
-            self.assertEqual(inline_resp.status_code, 200)
-            _ = b''.join(inline_resp.streaming_content)
-            if getattr(inline_resp, 'file_to_stream', None):
-                inline_resp.file_to_stream.close()
+            self.assertEqual(inline_resp.status_code, 302)
+            self.assertNotContains(top_detail, top_paper.external_gdrive_url)
+            preview = self.client.get(reverse('perpetuate:preview_attachment', args=[top_att.id]))
+            self.assertEqual(preview.status_code, 200)
+            self.assertEqual(preview['Content-Type'], 'image/webp')
+            with Image.open(io.BytesIO(b''.join(preview.streaming_content))) as image:
+                self.assertEqual(image.format, 'WEBP')
+            hidden = self.client.get(reverse('perpetuate:preview_attachment', args=[outside_att.id]))
+            self.assertEqual(hidden.status_code, 404)
 
             # Offline download (no inline=1) and outside-Top-10 papers route to dedicated unlock gate
             dl_blocked = self.client.get(reverse('perpetuate:download_attachment', args=[top_att.id]))

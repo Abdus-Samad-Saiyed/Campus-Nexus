@@ -129,6 +129,8 @@ def serve_protected_media(request, path):
         raise Http404("Invalid media path.")
 
     normalized_rel = safe_path.replace('\\', '/')
+    if normalized_rel.startswith('.perpetuate-previews/'):
+        raise Http404("Preview files are served by the archive.")
     if normalized_rel.startswith('feedback_attachments/'):
         if not os.path.isfile(full_path):
             raise Http404("Media file not found.")
@@ -184,7 +186,8 @@ def serve_protected_media(request, path):
         return HttpResponseForbidden("Access to student media is strictly prohibited in Guest Demo Mode.")
 
     if normalized_rel.startswith('perpetuate_files/'):
-        if not request.user.is_authenticated or is_guest_demo(request.user):
+        from perpetuate.services.catalog_service import user_has_full_perpetuate_access
+        if not user_has_full_perpetuate_access(request):
             return HttpResponseForbidden("Student authentication required for PERPETUATE archive files.")
         from perpetuate.models import ResourceAttachment
         has_active_ref = ResourceAttachment.objects.filter(
@@ -193,7 +196,11 @@ def serve_protected_media(request, path):
         ).exists()
         if not (has_active_ref or request.user.is_staff or request.user.is_superuser):
             return HttpResponseForbidden("This PERPETUATE file is unavailable or has been removed.")
-        return FileResponse(open(full_path, 'rb'))
+        return FileResponse(open(full_path, 'rb'), as_attachment=True, headers={
+            'Cache-Control': 'private, no-store',
+            'X-Robots-Tag': 'noindex',
+            'X-Content-Type-Options': 'nosniff',
+        })
 
     # Sensitive non-profile media (e.g. ID verification cards) requires verified student or staff
     if not (request.user.is_staff or getattr(request.user, 'verified', False) or getattr(settings, 'EARLY_LAUNCH_MODE', False)):
