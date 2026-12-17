@@ -5,9 +5,12 @@ import logging
 
 import pypdfium2 as pdfium
 from urllib.parse import quote
+from uuid import UUID
 
 from PIL import Image
+from pypdf.errors import PyPdfError
 
+from accounts.throttling import rate_limit
 
 from django.contrib import messages
 from django.contrib.auth import logout as auth_logout
@@ -61,6 +64,7 @@ from perpetuate.services.catalog_service import (
     user_has_full_perpetuate_access,
 )
 from perpetuate.services.previews import open_preview
+from perpetuate.services.exports import MAX_BYTES, MAX_FILES, MAX_RESOURCES, build_export
 from perpetuate.services.upload_service import (
     PERPETUATE_MAX_FILE_MB,
     PERPETUATE_MAX_FILES_PER_UPLOAD,
@@ -238,6 +242,24 @@ def _build_archive_context(request, has_full_access: bool) -> dict:
     if sort_by not in ('most_liked', 'newest', 'most_downloaded'):
         sort_by = 'most_liked'
 
+    filter_labels = {
+        'q': 'Search', 'branch': 'Branch', 'year': 'Year', 'sem': 'Semester',
+        'mode': 'Scope', 'type': 'Material', 'exam': 'Assessment', 'sort': 'Sort',
+        'subject': 'Subject',
+    }
+    active_filters = []
+    display_values = {**dict(CONTRIBUTION_TYPE_CHOICES), **dict(EXAM_TYPE_CHOICES), **dict(SORT_CHOICES)}
+    for field, label in filter_labels.items():
+        value = request.GET.get(field, '').strip()
+        if value:
+            remaining = request.GET.copy()
+            remaining.pop(field, None)
+            remaining.pop('page', None)
+            url = reverse('perpetuate:archive_index')
+            if remaining:
+                url += '?' + remaining.urlencode()
+            active_filters.append((label, display_values.get(value, value), url))
+
     qs = query_resources(
         search_query=q,
         branch=branch,
@@ -283,6 +305,8 @@ def _build_archive_context(request, has_full_access: bool) -> dict:
         'user_lists': user_lists,
         'saved_resource_map': saved_resource_map,
         'search_query': q,
+        'active_filters': active_filters,
+        'selected_subject': subject_id,
         'selected_branch': branch,
         'selected_year': year,
         'selected_sem': sem,
@@ -481,6 +505,54 @@ def resource_detail_view(request, resource_id):
             'misc_form': misc_form,
             'approved_aliases': resource.subject.aliases.filter(status='APPROVED'),
         },
+    )
+
+
+@require_POST
+@rate_limit(key_prefix='perpetuate_export', limit=5, period_seconds=60)
+def export_resources_view(request):
+    if not user_has_full_perpetuate_access(request):
+        return _lure_redirect(request, feature='download')
+    export_format = request.POST.get('format')
+    raw_ids = request.POST.getlist('resources')
+    if export_format not in ('zip', 'pdf', 'individual') or not 1 <= len(raw_ids) <= MAX_RESOURCES:
+        return render(request, 'perpetuate/export.html', {
+            'error': f'Choose a download format and select 1 to {MAX_RESOURCES} resources.',
+        }, status=400)
+    try:
+        ids = list(dict.fromkeys(UUID(value) for value in raw_ids))
+    except ValueError:
+        raise Http404('Resource unavailable.')
+    resources = ResourceContribution.objects.filter(pk__in=ids, status__in=('ACTIVE', 'FLAGGED'))
+    by_id = {resource.pk: resource for resource in resources.prefetch_related('attachments__stored_file')}
+    if len(by_id) != len(ids):
+        raise Http404('One or more resources are unavailable.')
+    attachments = [attachment for pk in ids for attachment in by_id[pk].attachments.all()]
+    if not attachments or any(not by_id[pk].attachments.all() for pk in ids):
+        error = 'One or more resources have no local files. Open those resources to access their Drive links.'
+    elif len(attachments) > MAX_FILES or sum(att.stored_file.byte_size for att in attachments) > MAX_BYTES:
+        error = 'Select fewer files. Each export supports up to 40 files and 100 MB of originals.'
+    elif export_format == 'pdf' and any(not (att.is_image or att.is_pdf) for att in attachments):
+        error = 'Combined PDF supports images and PDFs only. Choose ZIP for this selection.'
+    else:
+        error = ''
+    if error or export_format == 'individual':
+        return render(request, 'perpetuate/export.html', {
+            'error': error, 'attachments': attachments if not error else [],
+        }, status=400 if error else 200)
+    try:
+        bundle = build_export(attachments, export_format)
+    except ValueError as exc:
+        return render(request, 'perpetuate/export.html', {'error': str(exc)}, status=400)
+    except (OSError, Image.DecompressionBombError, PyPdfError):
+        return render(request, 'perpetuate/export.html', {
+            'error': 'A file could not be included. Try individual downloads or report the resource.',
+        }, status=422)
+    resources.update(downloads_count=F('downloads_count') + 1)
+    return FileResponse(
+        bundle, filename=f'perpetuate.{export_format}', as_attachment=True,
+        content_type='application/zip' if export_format == 'zip' else 'application/pdf',
+        headers={'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex'},
     )
 
 

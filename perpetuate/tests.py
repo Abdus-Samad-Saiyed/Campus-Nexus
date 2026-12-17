@@ -269,6 +269,56 @@ class PerpetuateAccessControlTests(TestCase):
             )
             self.resources.append(r)
 
+    def test_signed_in_exports_and_original_bytes(self):
+        from pypdf import PdfReader, PdfWriter
+
+        paper = self.resources[-1]
+        with override_settings(MEDIA_ROOT=self.media_dir):
+            upload = _make_png_upload()
+            original = upload.read()
+            upload.seek(0)
+            attach_validated_files_to_resource(resource=paper, validated_files=[(upload, 'png')])
+            attachment = paper.attachments.get()
+            writer = PdfWriter()
+            writer.add_blank_page(400, 500)
+            source_pdf = io.BytesIO()
+            writer.write(source_pdf)
+            pdf_upload = SimpleUploadedFile('paper.pdf', source_pdf.getvalue(), content_type='application/pdf')
+            attach_validated_files_to_resource(resource=paper, validated_files=[(pdf_upload, 'pdf')])
+            pdf_attachment = paper.attachments.exclude(pk=attachment.pk).get()
+            sample = self.client.get(reverse('perpetuate:preview_attachment', args=[pdf_attachment.pk]))
+            self.assertEqual(sample.status_code, 200)
+            with Image.open(io.BytesIO(b''.join(sample.streaming_content))) as rendered:
+                self.assertEqual(rendered.format, 'WEBP')
+                self.assertEqual(rendered.size, (800, 1000))
+
+            endpoint = reverse('perpetuate:export_resources')
+            data = {'resources': [str(paper.pk)], 'format': 'zip'}
+            self.assertEqual(self.client.post(endpoint, data).status_code, 302)
+            self.client.force_login(self.verified_student)
+            response = self.client.post(endpoint, data)
+            try:
+                self.assertEqual(response.status_code, 200)
+                with zipfile.ZipFile(io.BytesIO(b''.join(response.streaming_content))) as archive:
+                    self.assertEqual(archive.read(archive.namelist()[0]), original)
+            finally:
+                if not response.closed:
+                    response.close()
+            data['format'] = 'pdf'
+            response = self.client.post(endpoint, data)
+            try:
+                self.assertEqual(response.status_code, 200)
+                reader = PdfReader(io.BytesIO(b''.join(response.streaming_content)))
+                self.assertEqual(len(reader.pages), 2)
+                self.assertEqual(reader.pages[0].images[0].image.getpixel((0, 0)), (20, 180, 90))
+            finally:
+                if not response.closed:
+                    response.close()
+            data['format'] = 'individual'
+            self.assertContains(self.client.post(endpoint, data), reverse(
+                'perpetuate:download_attachment', args=[attachment.pk],
+            ))
+
     def test_logged_out_and_guest_demo_only_see_curated_samples(self):
         # Anonymous visitor sees exactly Top 10 sorted by likes_count desc
         resp = self.client.get(reverse('perpetuate:archive_index'))

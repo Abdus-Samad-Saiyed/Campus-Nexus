@@ -28,6 +28,9 @@ SCOPE_CATEGORY_CHOICES = [
 class ResourceSubmissionForm(forms.ModelForm):
     """Multi-category submission form supporting files, Google Drive links, electives, and Misc."""
 
+    title = forms.CharField(max_length=180, required=False, label="Custom title (optional)",
+                            widget=forms.TextInput(attrs={"class": "form-control"}))
+
     scope_category = forms.ChoiceField(
         choices=SCOPE_CATEGORY_CHOICES,
         initial='CORE',
@@ -60,10 +63,6 @@ class ResourceSubmissionForm(forms.ModelForm):
             'is_anonymous',
         ]
         widgets = {
-            'title': forms.TextInput(attrs={
-                'class': 'form-control',
-                'placeholder': 'e.g. 5th Sem CSE MidSem — Operating Systems',
-            }),
             'contribution_type': forms.Select(attrs={'class': 'form-select'}),
             'exam_type': forms.Select(attrs={'class': 'form-select'}),
             'academic_year_label': forms.TextInput(attrs={
@@ -129,6 +128,15 @@ class ResourceSubmissionForm(forms.ModelForm):
         # Non-PYQ contributions default exam_type cleanly if unspecified
         if ctype != 'PYQ' and not cleaned.get('exam_type'):
             cleaned['exam_type'] = 'OTHER'
+
+        if not cleaned.get('title') and cleaned.get('subject'):
+            subject_title = cleaned['subject'].title
+            kind = dict(CONTRIBUTION_TYPE_CHOICES).get(ctype, 'Study material')
+            exam = cleaned.get('exam_type')
+            assessment = dict(EXAM_TYPE_CHOICES).get(exam) if exam and exam != 'OTHER' else ''
+            year = cleaned.get('academic_year_label')
+            suffix = ' · '.join(part for part in (kind, assessment, year) if part)
+            cleaned['title'] = f'{subject_title[:177 - len(suffix)]} · {suffix}'
 
         if branch not in dict(BRANCH_CHOICES):
             cleaned['branch'] = 'ALL'
