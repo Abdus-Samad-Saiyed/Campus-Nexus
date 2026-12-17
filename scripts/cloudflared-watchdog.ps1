@@ -807,8 +807,13 @@ function Repair-Tunnel {
 
         $Service = Get-Service -Name $ServiceName -ErrorAction Stop
         if ($Service.Status -eq "Running") {
-            Write-WatchdogLog "Cloudflared service successfully restarted and running." "SUCCESS"
-            return $true
+            $Tunnel = Get-TunnelConnections
+            if ($null -ne $Tunnel -and $Tunnel.Count -gt 0) {
+                Write-WatchdogLog "Cloudflared service restarted with $($Tunnel.Count) active connections." "SUCCESS"
+                return $true
+            }
+            Write-WatchdogLog "Cloudflared is running but tunnel connectivity is unconfirmed." "WARNING"
+            return $false
         }
         else {
             Write-WatchdogLog "Service recovery attempted, but service status is: $($Service.Status)" "ERROR"
@@ -912,16 +917,19 @@ Write-WatchdogLog "============================================"
 $ConsecutiveFailures = 0
 $ConsecutiveStoppedFailures = 0
 $LastRestart = [datetime]::MinValue
-$LastLoopAt = Get-Date
+# Record the polling sleep independently of connection checks and repair work.
+function Wait-WatchdogPoll {
+    $BeforePoll = Get-Date
+    Start-Sleep -Seconds $CheckIntervalSeconds
+    $script:PollGapSeconds = ((Get-Date) - $BeforePoll).TotalSeconds
+}
+$PollGapSeconds = 0
 $LastACLine = if ($initialPower) { $initialPower.ACLineStatus } else { -1 }
 
 try {
     while ($true) {
         try {
-            $Now = Get-Date
-            $GapSeconds = ($Now - $LastLoopAt).TotalSeconds
-            $WasSuspended = ($GapSeconds -gt [math]::Max($CheckIntervalSeconds * 3, 45))
-            $LastLoopAt = $Now
+            $WasSuspended = ($PollGapSeconds -gt [math]::Max($CheckIntervalSeconds * 3, 45))
 
             $CurrentPower = Get-HostPowerStatus
             $CurrentACLine = if ($CurrentPower) { $CurrentPower.ACLineStatus } else { -1 }
@@ -940,7 +948,7 @@ try {
                 $ConsecutiveFailures = 0
             }
             elseif ($WasSuspended) {
-                $RoundedGap = [math]::Round($GapSeconds)
+                $RoundedGap = [math]::Round($PollGapSeconds)
                 Write-WatchdogLog "Detected sleep/standby suspension gap (${RoundedGap}s). Refreshing power requests and triggering immediate check." "WARNING"
                 [void](Assert-WatchdogPowerRequests)
                 $LastRestart = [datetime]::MinValue
@@ -961,7 +969,7 @@ try {
             if ($null -eq $Service) {
                 Write-WatchdogLog "Service '$ServiceName' not found on this system." "ERROR"
                 if ($Once) { break }
-                Start-Sleep -Seconds $CheckIntervalSeconds
+                Wait-WatchdogPoll
                 continue
             }
 
@@ -969,12 +977,12 @@ try {
                 $ConsecutiveFailures = 0
                 $Elapsed = ((Get-Date) - $LastRestart).TotalSeconds
 
-                if ($ConsecutiveStoppedFailures -ge 2 -and $Elapsed -lt $RestartCooldownSeconds) {
+                if ($Elapsed -lt $RestartCooldownSeconds) {
                     $Remaining = [math]::Ceiling($RestartCooldownSeconds - $Elapsed)
                     Write-WatchdogLog "Cloudflared service is $($Service.Status) ($ConsecutiveStoppedFailures consecutive failures). Cooldown active: ${Remaining}s remaining." "WARNING"
                 }
                 else {
-                    Write-WatchdogLog "Cloudflared service is $($Service.Status). Immediate recovery triggered." "ERROR"
+                    Write-WatchdogLog "Cloudflared service is $($Service.Status). Requesting recovery after cooldown check." "ERROR"
                     $LastRestart = Get-Date
                     $recovered = Repair-Tunnel
                     if ($recovered) {
@@ -986,7 +994,7 @@ try {
                 }
 
                 if ($Once) { break }
-                Start-Sleep -Seconds $CheckIntervalSeconds
+                Wait-WatchdogPoll
                 continue
             }
 
@@ -999,7 +1007,7 @@ try {
                 Write-WatchdogLog "Unable to determine tunnel connection count. No blind restart triggered." "WARNING"
                 $ConsecutiveFailures = 0
                 if ($Once) { break }
-                Start-Sleep -Seconds $CheckIntervalSeconds
+                Wait-WatchdogPoll
                 continue
             }
 
@@ -1038,7 +1046,7 @@ try {
             break
         }
 
-        Start-Sleep -Seconds $CheckIntervalSeconds
+        Wait-WatchdogPoll
     }
 }
 finally {
