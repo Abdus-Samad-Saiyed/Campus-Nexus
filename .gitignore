@@ -43,3 +43,6 @@ pgdata_dev/
 pg_dev.log
 scripts/launch_profiles.local.json
 
+
+# Deployment host state
+.campus-release-*
